@@ -4,6 +4,6 @@ packages:
   - plugins/*
 
 allowBuilds:
-  core-js: set this to true or false
+  core-js: false
   esbuild: true
-  tesseract.js: set this to true or false
+  tesseract.js: false
