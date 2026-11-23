@@ -8,6 +8,7 @@ import { MASCOT_DEFAULTS, useMascotStore } from "../../stores/mascot";
 import { requestNotifyPermission } from "../focus/notify";
 import { useHomeLayout } from "../home/layout";
 import { MASCOT_WIDGET } from "../home/registry";
+import { VoiceSettings } from "../voice/VoiceSettings";
 import { MascotAvatar } from "./MascotAvatar";
 import { useAllMascots } from "./mascots";
 import { useBestStreak, useMascot } from "./useMascot";
@@ -164,6 +165,12 @@ export function MascotSettings() {
                 </div>
               </div>
             </div>
+
+            <VoiceSettings
+              mascotId={active.mascot.id}
+              name={active.persona.name}
+              sample={active.persona.catchphrase}
+            />
 
             <div className="grid gap-3">
               <Toggle

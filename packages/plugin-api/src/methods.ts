@@ -15,6 +15,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
     "Ver os cards que este plugin criou e o seu desempenho neles, e sugerir correções ou exclusões (você confirma)",
   "notes:highlight": "Destacar palavras nas notas (sem alterar o texto)",
   "notes:create": "Criar notas novas (você confere e confirma cada uma)",
+  accounts:
+    "Entrar na sua conta de um serviço de fora, pela página de login dele (você confirma cada vez)",
+  player: "Tocar músicas do SoundCloud no player do app",
 };
 
 /** Onde o plugin está sendo exibido. */
@@ -22,6 +25,10 @@ export const SURFACES = ["page", "panel", "settings", "widget", "card"] as const
 export type Surface = (typeof SURFACES)[number];
 
 const text = z.string().max(20_000);
+
+/** Tamanho do pedido à IA (texto) e de cada imagem (data URL, ~4 MB de arquivo). */
+export const AI_PROMPT_MAX = 60_000;
+export const AI_IMAGE_MAX = 6_000_000;
 
 /** Tamanho máximo do texto de uma nota sugerida por plugin. */
 export const NOTE_TEXT_MAX = 100_000;
@@ -79,7 +86,10 @@ export type BatchCardItem = z.infer<typeof batchCardItem>;
 
 // ---------- arquivos (Fase 4.1) ----------
 
-/** Tipos de arquivo que um plugin pode guardar. Nunca HTML nem scripts. */
+/**
+ * Tipos de arquivo que um plugin pode guardar. Nunca HTML nem scripts. PDF e DOCX existem para
+ * exportar documentos: o app nunca os abre, só os entrega ao usuário (`storage.exportFile`).
+ */
 export const FILE_MIMES = [
   "text/plain",
   "text/csv",
@@ -96,6 +106,8 @@ export const FILE_MIMES = [
   "image/jpeg",
   "image/png",
   "image/webp",
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ] as const;
 export const FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const FILES_QUOTA_BYTES = 100 * 1024 * 1024;
@@ -151,7 +163,10 @@ export const METHODS = {
   /** Fecha o painel do plugin. */
   "ui.closePanel": { permission: null, params: z.undefined() },
 
-  /** Nota aberta: id, título e texto. `null` se nenhuma nota estiver aberta. */
+  /**
+   * Nota aberta: id, título, texto e `content` (o documento do editor em JSON, com títulos,
+   * listas e marcas). `null` se nenhuma nota estiver aberta.
+   */
   "notes.getCurrent": { permission: "notes:read", params: z.undefined() },
   /** Insere texto na posição do cursor da nota aberta. */
   "notes.insertText": { permission: "notes:write", params: z.object({ text: text.min(1) }) },
@@ -320,6 +335,57 @@ export const METHODS = {
     params: z.object({ accept: z.array(z.string().max(80)).max(20).optional() }).default({}),
   },
 
+  /** Endereço para onde o serviço de fora volta depois do login (cadastre-o no serviço). */
+  "auth.redirectUri": { permission: "accounts", params: z.undefined() },
+  /**
+   * Login OAuth: o app abre `url` (uma origem de `network`) no navegador, depois que o usuário
+   * confirma, e devolve o endereço de volta com `code`/`state` (ou `null` se ele desistir).
+   */
+  "auth.authorize": {
+    permission: "accounts",
+    params: z.object({ url: z.string().url().max(4000) }),
+  },
+
+  /**
+   * Toca no player do app (continua tocando ao trocar de tela). Por enquanto só SoundCloud:
+   * música, playlist ou perfil (`https://soundcloud.com/...`).
+   */
+  "player.play": {
+    permission: "player",
+    params: z.object({
+      url: z.string().url().max(500),
+      title: z.string().trim().max(120).optional(),
+    }),
+  },
+  "player.getState": { permission: "player", params: z.undefined() },
+  "player.control": {
+    permission: "player",
+    params: z.object({ action: z.enum(["play", "pause", "toggle", "next", "prev", "stop"]) }),
+  },
+
+  /**
+   * Pede um texto à IA do app (a fonte e a chave ficam com o app; o plugin nunca as vê). Na
+   * primeira vez, o usuário vê o que vai ser enviado e confirma. Imagens: até 4, JPEG/PNG/WebP
+   * em data URL (reduza antes: ~1600 px bastam para ler texto).
+   */
+  "ai.complete": {
+    permission: "ai",
+    params: z.object({
+      prompt: z.string().min(1).max(AI_PROMPT_MAX),
+      system: z.string().max(4000).optional(),
+      images: z
+        .array(
+          z
+            .string()
+            .max(AI_IMAGE_MAX)
+            .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "imagem em data URL"),
+        )
+        .max(4)
+        .optional(),
+      maxTokens: z.number().int().min(16).max(8000).optional(),
+    }),
+  },
+
   /** Substitui todas as regras de destaque do plugin. */
   "highlights.set": {
     permission: "notes:highlight",
@@ -337,6 +403,14 @@ export interface PluginEvents {
   "theme.changed": ThemePayload;
   /** Contexto mudou (ex.: outra palavra selecionada com o painel aberto). */
   "context.changed": PluginContext;
+}
+
+/** O que o player do app está tocando (`player.getState`). */
+export interface PlayerState {
+  source: { url: string; title: string | null; pluginId: string | null } | null;
+  playing: boolean;
+  track: { title: string; artist: string; url: string | null } | null;
+  error: string | null;
 }
 
 export interface ThemePayload {

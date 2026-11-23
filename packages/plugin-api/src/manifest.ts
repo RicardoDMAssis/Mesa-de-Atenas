@@ -15,6 +15,8 @@ export const PERMISSIONS = [
   "cards:own",
   "notes:highlight",
   "notes:create",
+  "accounts",
+  "player",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

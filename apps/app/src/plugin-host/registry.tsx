@@ -5,9 +5,11 @@ import {
   BookA,
   Box,
   Camera,
+  FileDown,
   GraduationCap,
   Languages,
   type LucideIcon,
+  Music,
   Puzzle,
   Sparkles,
 } from "lucide-react";
@@ -33,6 +35,8 @@ const ICONS: Record<string, LucideIcon> = {
   sparkles: Sparkles,
   box: Box,
   camera: Camera,
+  music: Music,
+  "file-down": FileDown,
 };
 export const iconFor = (name?: string): LucideIcon => (name && ICONS[name]) || Puzzle;
 

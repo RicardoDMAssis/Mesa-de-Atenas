@@ -66,7 +66,7 @@ export interface CardOrigin {
 export async function createCards(
   db: Db,
   deckId: string,
-  items: (NewCard & { origin?: CardOrigin })[],
+  items: (NewCard & { origin?: CardOrigin; noteId?: string | null })[],
   initial: Scheduling,
 ): Promise<string[]> {
   if (items.length === 0) return [];

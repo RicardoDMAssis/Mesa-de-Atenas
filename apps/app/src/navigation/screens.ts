@@ -4,6 +4,7 @@ import {
   House,
   Layers,
   type LucideIcon,
+  MessagesSquare,
   Puzzle,
   Search,
   Settings,
@@ -54,6 +55,14 @@ export const APP_SCREENS: Screen[] = [
     keywords: "mapa conexões",
   },
   { id: "foco", label: "Foco", to: "/foco", icon: Timer, group: "app", keywords: "pomodoro timer" },
+  {
+    id: "conversas",
+    label: "Conversas",
+    to: "/conversas",
+    icon: MessagesSquare,
+    group: "app",
+    keywords: "chat ia mascote perguntar dúvida",
+  },
   {
     id: "progresso",
     label: "Progresso",

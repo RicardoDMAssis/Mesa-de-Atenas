@@ -4,7 +4,7 @@ import {
   DEFAULT_CUSTOM_INTERVALS,
   formatInterval,
 } from "@estudarella/core";
-import { type DeckSettings, updateDeckSettings } from "@estudarella/db";
+import { applyScheduleToAllDecks, type DeckSettings, updateDeckSettings } from "@estudarella/db";
 import { useEffect, useState } from "react";
 import { Button, Dialog, DialogActions, Input, Select } from "../../components/ui";
 import { useDatabase } from "../../data/DatabaseProvider";
@@ -42,13 +42,15 @@ export function DeckScheduleDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  deckId: string;
+  /** Sem baralho: o agendamento vale para todos (Ajustes › Estudo). */
+  deckId?: string;
   settings: DeckSettings;
 }) {
   const { db } = useDatabase();
   const [mode, setMode] = useState<DeckSettings["mode"]>("auto");
   const [rows, setRows] = useState<Rows>(() => toRows(DEFAULT_CUSTOM_INTERVALS));
   const [growth, setGrowth] = useState(DEFAULT_CUSTOM_INTERVALS.growth);
+  const [toAll, setToAll] = useState(!deckId);
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +58,8 @@ export function DeckScheduleDialog({
     setMode(settings.mode);
     setRows(toRows(intervals));
     setGrowth(intervals.growth);
-  }, [open, settings]);
+    setToAll(!deckId);
+  }, [open, settings, deckId]);
 
   const intervals: CustomIntervals = {
     again: rows.again.value * UNIT_MIN[rows.again.unit],
@@ -77,14 +80,20 @@ export function DeckScheduleDialog({
       open={open}
       onClose={onClose}
       title="Intervalos de revisão"
-      description="Quanto tempo o card leva para voltar, conforme a sua resposta."
+      description={
+        deckId
+          ? "Quanto tempo o card leva para voltar, conforme a sua resposta."
+          : "Vale para todos os baralhos, inclusive os que você criar depois."
+      }
     >
       <form
         className="grid gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (mode === "custom" && !valid) return;
-          await updateDeckSettings(db, deckId, mode === "custom" ? { mode, intervals } : { mode });
+          const next: DeckSettings = mode === "custom" ? { mode, intervals } : { mode };
+          if (toAll || !deckId) await applyScheduleToAllDecks(db, next);
+          else await updateDeckSettings(db, deckId, next);
           onClose();
         }}
       >
@@ -172,6 +181,23 @@ export function DeckScheduleDialog({
               )}
             </div>
           </>
+        )}
+
+        {deckId && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={toAll}
+              onChange={(e) => setToAll(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              Aplicar a todos os baralhos
+              <span className="block text-xs text-muted">
+                Substitui o agendamento dos outros baralhos e vira o padrão dos novos.
+              </span>
+            </span>
+          </label>
         )}
 
         <DialogActions>

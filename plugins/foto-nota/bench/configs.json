@@ -1,0 +1,5 @@
+{
+  "atual": { "maxSide": 2400, "method": "atual" },
+  "fundo": { "maxSide": 2400, "method": "fundo" },
+  "fundo+autoCrop": { "maxSide": 2400, "method": "fundo", "autoCrop": true }
+}

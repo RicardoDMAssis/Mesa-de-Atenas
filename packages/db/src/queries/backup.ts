@@ -18,6 +18,8 @@ const TABLES = {
   plugins: schema.plugins,
   plugin_data: schema.pluginData,
   settings: schema.settings,
+  chat_sessions: schema.chatSessions,
+  chat_messages: schema.chatMessages,
 } as const satisfies Record<string, SQLiteTable>;
 
 type TableName = keyof typeof TABLES;

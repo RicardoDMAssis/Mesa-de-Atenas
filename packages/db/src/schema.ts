@@ -230,3 +230,34 @@ export const settings = sqliteTable(
   },
   (t) => [uniqueIndex("settings_key_uq").on(t.key)],
 );
+
+/** Conversas com o mascote (IA). Entram no backup, como as notas. */
+export const chatSessions = sqliteTable(
+  "chat_sessions",
+  {
+    ...syncColumns,
+    title: text("title").notNull().default(""),
+    /** Última mensagem (ordena a lista de conversas). */
+    lastMessageAt: integer("last_message_at").notNull(),
+  },
+  (t) => [index("chat_sessions_last_idx").on(t.lastMessageAt)],
+);
+
+export const chatMessages = sqliteTable(
+  "chat_messages",
+  {
+    ...syncColumns,
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => chatSessions.id),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    text: text("text").notNull(),
+    /** Nota sugerida pelo mascote nesta resposta, se houver (`noteId`: edição de uma nota). */
+    note: text("note", { mode: "json" }).$type<{
+      title: string;
+      text: string;
+      noteId?: string;
+    } | null>(),
+  },
+  (t) => [index("chat_messages_session_idx").on(t.sessionId, t.createdAt)],
+);

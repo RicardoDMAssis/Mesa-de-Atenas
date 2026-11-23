@@ -139,6 +139,16 @@ contratada) e associar a quem não assina. O app não muda.
 11. **Plugin Analisador de Edital**
 12. Testes, relatório em `documentos/relatorio-fase-5.md`
 
+## Andamento
+
+- 2026-11-19: passos 6 (IA com chave própria), 8 (`ai.complete` e "Ler com IA") e 9 (mascote
+  com IA), mais gerar cards e explicar a resposta. Relatório: `documentos/relatorio-fase-5-ia.md`.
+  Falta o teste com um serviço de verdade (precisa da chave do usuário) e tudo que depende do
+  servidor (passos 2–5, 7, 10).
+- 2026-11-20: conversas com o mascote guardadas (entram no backup), lista, resposta aos poucos,
+  markdown, ações por resposta e voz (falar e ouvir; decidido com o usuário). Relatório:
+  `documentos/relatorio-conversas.md`.
+
 ## Critério de pronto
 
 - Entrar com Google e com e-mail no computador e no Galaxy A52; sair; apagar a conta apaga tudo no servidor

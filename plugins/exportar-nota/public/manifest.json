@@ -1,0 +1,17 @@
+{
+  "id": "exportar-nota",
+  "name": "Exportar nota",
+  "description": "Gera um arquivo Word (DOCX) ou PDF da nota aberta, com títulos, listas e negrito. Tudo no aparelho, sem internet.",
+  "author": "Estudarella",
+  "icon": "file-down",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "entry": "index.html",
+  "contributes": {
+    "panel": {
+      "title": "Exportar nota"
+    },
+    "commands": [{ "id": "exportar", "title": "Exportar como DOCX ou PDF", "context": "palette" }]
+  },
+  "permissions": ["notes:read", "storage"]
+}

@@ -21,6 +21,7 @@ import { useLiveQuery } from "../data/useLiveQuery";
 import { AssetImage } from "../features/cards/CardView";
 import { plainTextOf, textToNoteDoc } from "../features/notes/fromText";
 import { PLUGIN_EMBED } from "../features/notes/pluginEmbed";
+import { startAuthorization } from "./oauth";
 import { type CardRequest, usePluginRequest } from "./stores";
 
 /** Telas em que o usuário confirma o que um plugin pediu (Fase 4.1). */
@@ -31,6 +32,7 @@ export function PluginRequestDialog() {
   if (request.kind === "update") return <UpdateDialog request={request} />;
   if (request.kind === "delete") return <DeleteDialog request={request} />;
   if (request.kind === "note") return <NoteDialog request={request} />;
+  if (request.kind === "auth") return <AuthDialog request={request} />;
   return <PickFileDialog request={request} />;
 }
 
@@ -74,7 +76,9 @@ function BatchDialog({ request }: { request: Req<"batch"> }) {
     let cancelled = false;
     const keys = request.items.flatMap((i) => (i.key ? [i.key] : []));
     Promise.all([
-      existingOwnKeys(db, request.pluginId, keys),
+      request.pluginId
+        ? existingOwnKeys(db, request.pluginId, keys)
+        : Promise.resolve(new Set<string>()),
       deckId && deckId !== NEW ? existingFronts(db, deckId) : Promise.resolve(new Set<string>()),
     ]).then(([usedKeys, fronts]) => {
       if (cancelled) return;
@@ -104,14 +108,16 @@ function BatchDialog({ request }: { request: Req<"batch"> }) {
           ? (await createDeck(db, { name: request.deckName ?? `Cards de ${request.pluginName}` }))
               .id
           : deckId;
-      const origin = (key?: string) => ({ pluginId: request.pluginId, key });
-      type Item = NewCard & { origin: ReturnType<typeof origin> };
+      const pluginId = request.pluginId;
+      const origin = (key?: string) => (pluginId ? { pluginId, key } : undefined);
+      const noteId = request.noteId ?? null;
+      type Item = NewCard & { origin: ReturnType<typeof origin>; noteId: string | null };
       const items: Item[] = chosen.flatMap(({ item, front, back }): Item[] => {
         if ("content" in item) {
           return [
             {
               type: "plugin" as const,
-              pluginId: request.pluginId,
+              pluginId: pluginId ?? "",
               content: item.content,
               fallback: {
                 front: front.trim(),
@@ -119,6 +125,7 @@ function BatchDialog({ request }: { request: Req<"batch"> }) {
                 ...(item.fallback.image ? { imageAssetId: item.fallback.image } : {}),
               },
               origin: origin(item.key),
+              noteId,
             },
           ];
         }
@@ -127,6 +134,7 @@ function BatchDialog({ request }: { request: Req<"batch"> }) {
             type: "cloze" as const,
             content: { text: front, index, extra: back.trim() || undefined },
             origin: origin(item.key),
+            noteId,
           }));
         }
         return [
@@ -134,6 +142,7 @@ function BatchDialog({ request }: { request: Req<"batch"> }) {
             type: "basic" as const,
             content: { front: front.trim(), back: back.trim() },
             origin: origin(item.key),
+            noteId,
           },
         ];
       });
@@ -390,6 +399,66 @@ function PickFileDialog({ request }: { request: Req<"pickFile"> }) {
         <Button variant="primary" onClick={() => input.current?.click()}>
           Escolher arquivo
         </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * Login num serviço de fora pedido por um plugin. O login só abre depois do toque em
+ * "Continuar" (e o navegador só permite a janela dentro de um toque).
+ */
+function AuthDialog({ request }: { request: Req<"auth"> }) {
+  const [waiting, setWaiting] = useState<{ cancel: () => void } | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  const host = request.url.hostname;
+
+  // Se a tela some (outro pedido, plugin fechado), a espera para junto.
+  useEffect(() => () => waiting?.cancel(), [waiting]);
+
+  const start = () => {
+    const flow = startAuthorization(request.url, request.state);
+    if (flow.blocked) {
+      setBlocked(true);
+      return;
+    }
+    setWaiting(flow);
+    void flow.result.then((url) => request.resolve(url));
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={() => {
+        waiting?.cancel();
+        request.resolve(null);
+      }}
+      title="Entrar em outro serviço"
+      description={
+        waiting
+          ? `Termine o login na página de ${host}. Esta tela fecha sozinha quando você voltar.`
+          : `${request.pluginName} quer que você entre na sua conta em ${host}. A página de login é do próprio serviço: o Estudarella não vê a sua senha.`
+      }
+    >
+      {blocked && (
+        <p className="text-sm text-danger" role="alert">
+          O navegador bloqueou a janela de login. Permita janelas deste site e tente de novo.
+        </p>
+      )}
+      <DialogActions>
+        <Button
+          onClick={() => {
+            waiting?.cancel();
+            request.resolve(null);
+          }}
+        >
+          Cancelar
+        </Button>
+        {!waiting && (
+          <Button variant="primary" onClick={start}>
+            Continuar
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

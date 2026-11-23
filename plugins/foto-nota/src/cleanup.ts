@@ -25,17 +25,37 @@ function join(previous: string, next: string): string {
   return `${previous} ${next}`;
 }
 
+/** Junta parágrafos separados no meio de uma palavra hifenizada ("pro-" | "duzem"). */
+function mergeBrokenWords(paragraphs: string[]): string[] {
+  const out: string[] = [];
+  for (const p of paragraphs) {
+    const last = out.at(-1);
+    if (last !== undefined && CONTINUES.test(last.trimEnd()) && /^\s*\p{Ll}/u.test(p)) {
+      out[out.length - 1] = `${last.trimEnd()}\n${p.trimStart()}`;
+    } else out.push(p);
+  }
+  return out;
+}
+
 export function tidyOcrText(raw: string, options: TidyOptions = {}): string {
-  const paragraphs = raw
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t ]+/g, " ")
-    .split(/\n\s*\n/);
+  const paragraphs = mergeBrokenWords(
+    raw
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t ]+/g, " ")
+      .split(/\n\s*\n/),
+  );
 
   const out: string[] = [];
   for (const paragraph of paragraphs) {
     const lines = paragraph
       .split("\n")
-      .map((l) => l.trim())
+      // "|", "[" e "]" soltos são a borda da página ou uma dobra lidas como letra.
+      .map((l) =>
+        l
+          .replace(/(^|\s)[|[\]{}]+(?=\s|$)/g, " ")
+          .replace(/\s+/g, " ")
+          .trim(),
+      )
       .filter((l) => l && !NOISE.test(l));
     if (lines.length === 0) continue;
 
@@ -98,6 +118,9 @@ const STARTS_BULLET = /^\s*[•·▪◦●■□○*–—-]\s/;
  * - a próxima linha começa com recuo.
  * Itens de lista seguidos continuam juntos.
  */
+/** Linha que termina no meio de uma palavra hifenizada. */
+const CONTINUES = /\p{L}-$/u;
+
 export function layoutText(blocks: OcrBlock[]): string {
   const paragraphs: string[] = [];
   for (const block of blocks) {
@@ -112,15 +135,18 @@ export function layoutText(blocks: OcrBlock[]): string {
       .sort((a, b) => a - b);
     const step = steps[Math.floor(steps.length / 2)] ?? 0;
     const left = Math.min(...lines.map((l) => l.x0));
-    for (const paragraph of block.paragraphs) {
+    // As divisões de parágrafo do Tesseract erram em foto torta; quem decide são as regras abaixo.
+    {
       let current: string[] = [];
-      paragraph.lines.forEach((line, i) => {
+      lines.forEach((line, i) => {
         const text = line.text.trim();
         if (!text) return;
         current.push(text);
-        const following = paragraph.lines[i + 1];
+        const following = lines[i + 1];
         const next = following?.text.trim();
         if (!following || !next) return;
+        // "pro-" no fim e "duzem" no começo da seguinte: é a mesma palavra, nunca quebra.
+        if (CONTINUES.test(text) && /^\p{Ll}/u.test(next)) return;
         const short = line.x1 - line.x0 < full * 0.8;
         const gap = step > 0 && following.y0 - line.y0 > step * 1.4;
         // Recuo depois de um item de lista é só a continuação do item.

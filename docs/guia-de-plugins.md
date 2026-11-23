@@ -46,15 +46,18 @@ JavaScript e o kit.
 | **Guardar arquivos** (`.mol`, `.csv`, `.json`, áudio…), exportar e importar        | permissão `storage`                                             |
 | **Sugerir uma nota nova** (o usuário confere, escolhe a matéria e confirma)        | permissão `notes:create`                                        |
 | **Tirar foto ou escolher imagens** (câmera ou galeria do sistema)                  | `<input type="file" accept="image/*">`, sem permissão           |
+| **Entrar na conta de um serviço de fora** (login OAuth, ex.: Spotify)              | permissão `accounts` + a origem do login em `network`           |
+| **Tocar música no player do app** (SoundCloud; continua ao trocar de tela)         | permissão `player`                                              |
+| **Usar a IA do app** (texto e até 4 imagens; o plugin não vê a chave nem a fonte)  | permissão `ai`                                                  |
+| **Agir sobre a nota inteira** pelo menu "Ações da nota" (ex.: exportar)           | `contributes.panel` + comando com `"context": "palette"`        |
 
 **Ainda não disponível:**
 
 - Ler outras notas além da aberta, ou cards que não foram criados pelo plugin.
 - Câmera ao vivo (vídeo), microfone e sensores; fotos, só pelo seletor do sistema (acima).
 - Blocos interativos dentro da nota (o bloco é estático; o interativo abre no painel).
-- Usar inteligência artificial pelo app (previsto para a Fase 5).
-- Comandos no painel "Ir para" (`"context": "palette"` já é aceito no manifesto, mas ainda não
-  aparece em lugar nenhum).
+- Comandos no painel "Ir para" (por enquanto, comandos `"palette"` aparecem só no menu "Ações
+  da nota"; o painel abre com `context.command = { id, selection: "" }`).
 
 ## 3. O que você precisa
 
@@ -148,7 +151,8 @@ if (context.surface === "widget") {
 }
 
 // 3. Use o que as permissões liberam.
-const nota = await app.notes.getCurrent(); // notes:read
+const nota = await app.notes.getCurrent(); // notes:read — { id, title, text, content }
+// `content` é o documento do editor em JSON (títulos, listas, negrito…), para exportar com formato.
 await app.notes.insertText("texto"); // notes:write
 const baralhos = await app.decks.list(); // cards:read
 const { created } = await app.cards.propose({ front: "f", back: "v" }); // cards:write
@@ -289,6 +293,70 @@ em branco separa parágrafos. Até 100 mil caracteres.
 `capture="environment"`, abre a câmera. O plugin recebe só a foto escolhida. Exemplo completo:
 `plugins/foto-nota`.
 
+### IA do app
+
+Com a permissão `ai`, o plugin pede um texto à IA que o usuário configurou no app (a chave dele
+ou, no futuro, a assinatura). O plugin nunca vê a chave nem sabe qual serviço é. Na primeira vez,
+o app mostra ao usuário o que vai ser enviado ("as imagens que você escolheu no plugin") e pede
+confirmação.
+
+```js
+try {
+  const { text } = await app.ai.complete({
+    system: "Você transcreve fotos de páginas de estudo…", // opcional
+    prompt: "Transcreva esta foto.",
+    images: [dataUrl], // opcional: até 4, JPEG/PNG/WebP em data URL (~1600 px bastam)
+    maxTokens: 4000, // opcional
+  });
+} catch (e) {
+  // e.code === "unavailable": a IA não está configurada (mande o usuário a Ajustes)
+  // e.code === "cancelled": o usuário recusou o envio
+  // e.code === "rate_limited": limite do provedor; tente mais tarde
+}
+```
+
+Mande só o necessário: o que vai para a IA sai do aparelho. Exemplo completo: "Ler com IA" em
+`plugins/foto-nota`. Quando uma versão nova do plugin pede uma permissão nova, o app mostra
+"Esta versão pede permissão para…" com o botão "Permitir" na lista de plugins.
+
+### Player de música
+
+Com a permissão `player`, o plugin manda o player do app tocar. O player fica numa barra embaixo
+da tela e continua tocando quando o usuário troca de tela (o iframe do plugin, não). Por enquanto
+só toca SoundCloud, pelo player oficial (sem chave, sem login): música, playlist ou perfil.
+
+```js
+await app.player.play("https://soundcloud.com/lofi_girl", "Lofi Girl");
+const { source, playing, track } = await app.player.getState(); // track: { title, artist, url }
+await app.player.control("toggle"); // "play" | "pause" | "toggle" | "next" | "prev" | "stop"
+```
+
+O app confere o link (só `https://soundcloud.com/...` ou `api.soundcloud.com/...`). Plugins não
+mostram páginas de fora dentro deles; o único conteúdo de fora do app é o player oficial do
+SoundCloud, na barra. Exemplo completo: `plugins/soundcloud`.
+
+### Login em serviços de fora (OAuth)
+
+Com a permissão `accounts`, o plugin pede ao app para abrir a página de login de um serviço
+(Spotify, Google…). O usuário confirma numa tela do app; o login abre numa janela própria no
+computador ou no navegador do sistema no Android, e o app devolve ao plugin o endereço de volta,
+com o `code`. O plugin troca o código pelo token (PKCE, sem segredo) e guarda em `storage`.
+
+```js
+const redirectUri = await app.auth.redirectUri(); // cadastre-o no serviço
+const back = await app.auth.authorize(
+  `https://accounts.exemplo.com/authorize?client_id=…&redirect_uri=${encodeURIComponent(redirectUri)}` +
+    `&state=${state}&code_challenge=…&code_challenge_method=S256&response_type=code`,
+);
+// back === null: o usuário desistiu. Senão: new URL(back.url).searchParams.get("code")
+```
+
+Regras: o endereço é `https`, a origem está em `network`, tem `state` aleatório (16 a 200
+caracteres) e usa o `redirect_uri` do app. O app só devolve a volta com o mesmo `state`.
+Endereços de volta: `https://<onde o app está>/oauth.html` no navegador e
+`com.estudarella.app://oauth` no Android. O app nunca vê senha nem token. Exemplo completo:
+`plugins/spotify`.
+
 ### Arquivos, imagens e sugestão por etiqueta
 
 - `app.files.read("modelos/esqueleto.glb")` devolve um `ArrayBuffer` com um arquivo da pasta do
@@ -373,8 +441,10 @@ await app.storage.deleteFile(fileId);
 ```
 
 - Tipos: texto, CSV, Markdown, JSON, XML, molécula (`.mol`, `.pdb`), modelo 3D (`.glb`), áudio
-  (MP3, OGG, WAV), imagem (JPEG, PNG, WebP, sem redução) e binário genérico. Nunca HTML nem
-  scripts.
+  (MP3, OGG, WAV), imagem (JPEG, PNG, WebP, sem redução), PDF, DOCX e binário genérico. Nunca
+  HTML nem scripts.
+- `exportFile` baixa o arquivo no computador; no Android, abre "Compartilhar" (salvar em
+  Arquivos, mandar pelo WhatsApp, Drive…).
 - Até 10 MB por arquivo e 100 MB por plugin. Os arquivos entram no backup. O usuário vê o espaço
   usado na tela de Plugins e escolhe se apaga os arquivos ao remover o plugin.
 - Chaves de `storage` começando com `__` são reservadas do app.
@@ -430,6 +500,10 @@ Use com moderação: uma frase quando algo importante acontece, não a cada cliq
 - `plugins/esqueleto-3d` — modelo 3D (`files.read`), cards visuais, blocos na nota.
 - `plugins/foto-nota` — fotos pela câmera ou galeria, leitura de texto com WebAssembly
   (Tesseract) sem internet, nota sugerida com `notes.propose` e as fotos guardadas num bloco.
+- `plugins/soundcloud` — música sem login pelo player do app (`player`), oEmbed do SoundCloud
+  (`network`), links guardados (`storage`), tela, painel e quadro no Início.
+- `plugins/spotify` — login OAuth com PKCE (`accounts`), Web API do Spotify (`network`), capas
+  baixadas como blob, tela, painel, quadro no Início e configurações.
 
 ## 8. Segurança: o que o usuário vê
 

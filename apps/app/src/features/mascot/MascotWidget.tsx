@@ -2,6 +2,8 @@ import type { AvatarMotion } from "open-bot-avatar";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Card } from "../../components/Card";
+import { AskBox } from "../chat/ChatPanel";
+import { LastChat } from "../chat/LastChat";
 import { MascotAvatar } from "./MascotAvatar";
 import { MascotPanel, SpeechBubble, useMascotMessage } from "./MascotSpeech";
 import { useMascot, useStudyContext } from "./useMascot";
@@ -47,6 +49,10 @@ export function MascotWidget() {
             onMood={setQuizMood}
           />
         </SpeechBubble>
+      </div>
+      <div className="mt-3 grid gap-2">
+        <AskBox />
+        <LastChat />
       </div>
     </section>
   );

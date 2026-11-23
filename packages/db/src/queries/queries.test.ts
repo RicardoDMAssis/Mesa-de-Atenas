@@ -15,6 +15,7 @@ import {
   updateCardFallback,
 } from "./cards";
 import {
+  applyScheduleToAllDecks,
   createDeck,
   deckSettingsMap,
   deleteDeck,
@@ -405,5 +406,18 @@ describe("configuração do baralho", () => {
     const intervals = { again: 5, hard: 60, good: 1440, easy: 4320, growth: 1.5 };
     await updateDeckSettings(db, deck.id, { mode: "custom", intervals });
     expect((await deckSettingsMap(db)).get(deck.id)).toEqual({ mode: "custom", intervals });
+  });
+
+  it("aplica a todos os baralhos e vira o padrão dos novos", async () => {
+    const db = await open();
+    const a = await createDeck(db, { name: "A" });
+    const b = await createDeck(db, { name: "B" });
+    const intervals = { again: 1, hard: 10, good: 60, easy: 1440, growth: 2 };
+    await applyScheduleToAllDecks(db, { mode: "custom", intervals });
+    const c = await createDeck(db, { name: "C" });
+    const map = await deckSettingsMap(db);
+    for (const d of [a, b, c]) expect(map.get(d.id)).toEqual({ mode: "custom", intervals });
+    await applyScheduleToAllDecks(db, { mode: "auto" });
+    expect((await getDeck(db, c.id))?.settings).toEqual({ mode: "auto" });
   });
 });

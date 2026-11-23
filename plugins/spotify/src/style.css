@@ -1,0 +1,266 @@
+:root {
+  --bg: #faf9f6;
+  --surface: #fff;
+  --text: #1f1d1a;
+  --muted: #6d675f;
+  --border: #e5e1d9;
+  --accent: #5b4bd6;
+  --accent-contrast: #fff;
+  --danger: #c0392b;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+}
+body {
+  background: var(--surface);
+  color: var(--text);
+  font:
+    15px / 1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+main {
+  padding: 16px;
+  display: grid;
+  /* minmax(0, …): um título longo (que não quebra) não alarga a tela. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  max-width: 760px;
+}
+main.widget {
+  padding: 10px 12px;
+  gap: 6px;
+}
+h1 {
+  font-size: 22px;
+  margin: 0;
+}
+h2 {
+  font-size: 16px;
+  margin: 4px 0 0;
+}
+p {
+  margin: 0;
+}
+code {
+  font-size: 13px;
+  word-break: break-all;
+  background: color-mix(in srgb, var(--border) 50%, transparent);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 13px;
+}
+.ellipsis,
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title {
+  font-weight: 600;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+}
+.heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.status.error {
+  color: var(--danger);
+  font-size: 14px;
+}
+.status.info {
+  color: var(--muted);
+  font-size: 14px;
+}
+button {
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 12px;
+  min-height: 36px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  justify-self: start;
+}
+button.link {
+  border: none;
+  color: var(--accent);
+  padding: 4px 6px;
+  min-height: 0;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-width: 0;
+}
+.search {
+  display: flex;
+  gap: 8px;
+}
+.search input {
+  flex: 1;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  border-radius: 999px;
+  padding: 4px 12px;
+  min-height: 32px;
+  font-size: 14px;
+}
+.cover {
+  flex: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--border) 60%, transparent);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.cover svg {
+  width: 40%;
+  height: 40%;
+  fill: currentColor;
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.player {
+  display: grid;
+  gap: 10px;
+}
+.player.page {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.row,
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.info {
+  flex: 1;
+  min-width: 0;
+}
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.widget .player {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.widget .controls {
+  gap: 4px;
+}
+button.icon {
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+button.icon svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+button.icon.main {
+  width: 48px;
+  height: 48px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.widget button.icon.main {
+  width: 40px;
+  height: 40px;
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.volume input {
+  flex: 1;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}

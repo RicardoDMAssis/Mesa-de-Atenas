@@ -33,5 +33,9 @@ export const migrations: Migration[] = [
   {
     "id": "0007_dono_dos_cards_visuais",
     "sql": "-- Cards visuais criados antes da Fase 4.1: quem os desenha é quem os criou.\n-- Cards de texto antigos vindos de plugins ficam sem dono (não há como saber a origem).\nUPDATE `cards` SET `origin_plugin_id` = `plugin_id`\nWHERE `type` = 'plugin' AND `plugin_id` IS NOT NULL AND `origin_plugin_id` IS NULL;\n"
+  },
+  {
+    "id": "0008_conversas",
+    "sql": "CREATE TABLE `chat_messages` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\t`deleted_at` integer,\n\t`session_id` text NOT NULL,\n\t`role` text NOT NULL,\n\t`text` text NOT NULL,\n\t`note` text,\n\tFOREIGN KEY (`session_id`) REFERENCES `chat_sessions`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `chat_messages_session_idx` ON `chat_messages` (`session_id`,`created_at`);--> statement-breakpoint\nCREATE TABLE `chat_sessions` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\t`deleted_at` integer,\n\t`title` text DEFAULT '' NOT NULL,\n\t`last_message_at` integer NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `chat_sessions_last_idx` ON `chat_sessions` (`last_message_at`);"
   }
 ];

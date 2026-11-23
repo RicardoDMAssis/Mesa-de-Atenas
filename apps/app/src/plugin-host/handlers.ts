@@ -24,11 +24,17 @@ import {
 } from "@estudarella/plugin-api";
 import { useToast } from "../components/Toast";
 import type { Database } from "../data/db";
+import { deliverFile } from "../data/deliverFile";
+import { AiError, type AiPart, aiChat } from "../features/ai/client";
+import { ensureAiConsent } from "../features/ai/consent";
 import { shrinkImage } from "../features/cards/images";
 import { countEmbeds, MAX_EMBEDS_PER_NOTE, PLUGIN_EMBED } from "../features/notes/pluginEmbed";
+import { normalizeSoundCloudUrl } from "../features/player/soundcloud";
+import { playerState, usePlayer } from "../features/player/store";
 import { useMascotEvents, useMascotStore } from "../stores/mascot";
 import { RpcFailure, type RpcHandler } from "./bridge";
 import { canHighlight, HIGHLIGHTS_KEY, readRules, useHighlights } from "./highlights";
+import { checkAuthorizeUrl, redirectUri } from "./oauth";
 import type { LoadedPluginInfo } from "./registry";
 import { normalizePluginPath } from "./source";
 import { useActiveNote, useCardProposal, usePluginPanel, usePluginRequest } from "./stores";
@@ -70,7 +76,12 @@ export function buildHandlers(plugin: LoadedPluginInfo, deps: Deps): Record<stri
     "notes.getCurrent": () => {
       const { note, editor } = useActiveNote.getState();
       if (!note || !editor) return null;
-      return { id: note.id, title: note.title, text: editor.getText({ blockSeparator: "\n" }) };
+      return {
+        id: note.id,
+        title: note.title,
+        text: editor.getText({ blockSeparator: "\n" }),
+        content: editor.getJSON(),
+      };
     },
     "notes.insertText": (p: { text: string }) => {
       const { editor } = useActiveNote.getState();
@@ -94,6 +105,73 @@ export function buildHandlers(plugin: LoadedPluginInfo, deps: Deps): Record<stri
         embed: p.embed,
       });
       return { noteId };
+    },
+    "ai.complete": async (p: MethodParams<"ai.complete">) => {
+      const images = p.images ?? [];
+      try {
+        await ensureAiConsent(
+          `plugin:${id}`,
+          `${plugin.manifest.name} quer usar a IA`,
+          images.length
+            ? `${images.length === 1 ? "a imagem" : `as ${images.length} imagens`} que você escolheu no plugin e o pedido dele`
+            : "o texto que o plugin preparar",
+        );
+        const content: AiPart[] = [
+          { type: "text", text: p.prompt },
+          ...images.map((dataUrl) => ({ type: "image" as const, dataUrl })),
+        ];
+        const { text } = await aiChat({
+          messages: [
+            ...(p.system ? [{ role: "system" as const, content: p.system }] : []),
+            { role: "user", content: images.length ? content : p.prompt },
+          ],
+          maxTokens: p.maxTokens,
+        });
+        return { text };
+      } catch (error) {
+        if (!(error instanceof AiError)) throw error;
+        const code =
+          error.code === "aborted"
+            ? "cancelled"
+            : error.code === "rate_limited"
+              ? "rate_limited"
+              : error.code === "not_configured" || error.code === "subscription_unavailable"
+                ? "unavailable"
+                : "internal";
+        throw new RpcFailure(code, error.message);
+      }
+    },
+    "player.play": (p: MethodParams<"player.play">) => {
+      const url = normalizeSoundCloudUrl(p.url);
+      if (!url) {
+        throw new RpcFailure(
+          "invalid_params",
+          "Use um link do SoundCloud (https://soundcloud.com/...). Links curtos on.soundcloud.com: abra no navegador e copie o endereço completo.",
+        );
+      }
+      usePlayer.getState().play({ url, title: p.title ?? null, pluginId: id });
+      return null;
+    },
+    "player.getState": () => playerState(),
+    "player.control": (p: MethodParams<"player.control">) => {
+      usePlayer.getState().control(p.action);
+      return null;
+    },
+    "auth.redirectUri": () => redirectUri(),
+    "auth.authorize": async (p: MethodParams<"auth.authorize">) => {
+      let checked: ReturnType<typeof checkAuthorizeUrl>;
+      try {
+        checked = checkAuthorizeUrl(p.url, plugin.manifest.network, redirectUri());
+      } catch (error) {
+        throw new RpcFailure("invalid_params", (error as Error).message);
+      }
+      const callback = await usePluginRequest.getState().ask({
+        kind: "auth",
+        pluginName: plugin.manifest.name,
+        url: checked.url,
+        state: checked.state,
+      });
+      return callback ? { url: callback } : null;
     },
     "decks.list": async () =>
       (await listDecks(db, Date.now())).map((d) => ({ id: d.id, name: d.name })),
@@ -269,7 +347,7 @@ export function buildHandlers(plugin: LoadedPluginInfo, deps: Deps): Record<stri
       const file = await getPluginFile(db, id, p.fileId);
       const blob = file && (await deps.database.assets.get(file.fileId));
       if (!file || !blob) throw new RpcFailure("invalid_params", "Arquivo não encontrado.");
-      deliverFile(new Blob([blob], { type: file.mime }), file.name);
+      await deliverFile(new Blob([blob], { type: file.mime }), file.name);
       return null;
     },
     "storage.pickFile": async (p: MethodParams<"storage.pickFile">) => {
@@ -334,14 +412,4 @@ export function buildHandlers(plugin: LoadedPluginInfo, deps: Deps): Record<stri
 function reserved(key: string): string {
   if (key.startsWith("__")) throw new RpcFailure("invalid_params", "Chaves com __ são reservadas.");
   return key;
-}
-
-/** Entrega um arquivo ao usuário (download no computador; no Android, a pasta de downloads). */
-function deliverFile(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

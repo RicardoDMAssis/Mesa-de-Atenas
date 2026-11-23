@@ -15,6 +15,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button, EmptyState } from "../components/ui";
 import { useDatabase } from "../data/DatabaseProvider";
 import { useStudyDay } from "../data/hooks";
+import { ExplainAnswer } from "../features/ai/ExplainAnswer";
 import { CardView } from "../features/cards/CardView";
 import { answerCard, customIntervals } from "../features/cards/review";
 import { SessionCelebration, StudyBuddy } from "../features/mascot/StudyMascot";
@@ -221,6 +222,7 @@ export function Estudar() {
       <div className="flex flex-1 items-center justify-center rounded-2xl border border-line bg-surface p-6">
         <div className="w-full">
           <CardView card={card} revealed={revealed} />
+          {revealed && <ExplainAnswer card={card} />}
         </div>
       </div>
 

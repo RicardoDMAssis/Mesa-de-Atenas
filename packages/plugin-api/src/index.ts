@@ -23,6 +23,7 @@ export {
   type MethodName,
   type MethodParams,
   PERMISSION_LABELS,
+  type PlayerState,
   type PluginContext,
   type PluginEvents,
   STORAGE_VALUE_MAX,

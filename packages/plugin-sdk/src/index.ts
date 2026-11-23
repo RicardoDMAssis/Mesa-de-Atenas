@@ -11,6 +11,7 @@ import type {
   HostMessage,
   MethodName,
   MethodParams,
+  PlayerState,
   PluginContext,
   PluginEvents,
   RpcError,
@@ -33,6 +34,15 @@ export class PluginError extends Error {
 type Listener<T> = (payload: T) => void;
 
 /** Card criado por este plugin, como `cards.listOwn` devolve. */
+/** Nó do documento de uma nota (formato do editor: TipTap/ProseMirror). */
+export interface NoteDocNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: NoteDocNode[];
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  text?: string;
+}
+
 export interface OwnCard {
   id: string;
   key: string | null;
@@ -143,7 +153,13 @@ function createClient() {
     },
     notes: {
       getCurrent: () =>
-        call("notes.getCurrent") as Promise<{ id: string; title: string; text: string } | null>,
+        call("notes.getCurrent") as Promise<{
+          id: string;
+          title: string;
+          text: string;
+          /** Documento do editor (JSON do TipTap/ProseMirror): títulos, listas, negrito… */
+          content: NoteDocNode;
+        } | null>,
       insertText: (text: string) => call("notes.insertText", { text }) as Promise<void>,
       /**
        * Insere na nota aberta um bloco do plugin: miniatura + rótulo (pede `notes:write` e
@@ -209,6 +225,35 @@ function createClient() {
       /** Sugere excluir próprios cards; o usuário confirma. */
       proposeDelete: (ids: string[]) =>
         call("cards.proposeDelete", { ids }) as Promise<{ deleted: number }>,
+    },
+    /**
+     * IA do app (pede "ai"). O app escolhe a fonte (a chave do usuário ou a assinatura) e
+     * mostra ao usuário o que vai ser enviado na primeira vez. Erro `unavailable`: a IA não
+     * está configurada; `cancelled`: o usuário recusou.
+     */
+    ai: {
+      complete: (request: MethodParams<"ai.complete">) =>
+        call("ai.complete", request) as Promise<{ text: string }>,
+    },
+    /** Player do app: a música continua ao trocar de tela (pede "player"). */
+    player: {
+      /** Toca uma música, playlist ou perfil do SoundCloud (`https://soundcloud.com/...`). */
+      play: (url: string, title?: string) => call("player.play", { url, title }) as Promise<void>,
+      getState: () => call("player.getState") as Promise<PlayerState>,
+      control: (action: MethodParams<"player.control">["action"]) =>
+        call("player.control", { action }) as Promise<void>,
+    },
+    /** Login em serviços de fora (pede "accounts" e a origem do login em `network`). */
+    auth: {
+      /** Endereço de volta que deve ser cadastrado no serviço e usado como `redirect_uri`. */
+      redirectUri: () => call("auth.redirectUri") as Promise<string>,
+      /**
+       * Abre a página de login (o usuário confirma antes) e devolve o endereço de volta, com
+       * `code` e `state`, ou `null` se o usuário desistir. A `url` precisa de `state` (16+
+       * caracteres) e do `redirect_uri` acima.
+       */
+      authorize: (url: string) =>
+        call("auth.authorize", { url }) as Promise<{ url: string } | null>,
     },
     storage: {
       get: <T = unknown>(key: string) => call("storage.get", { key }) as Promise<T | undefined>,

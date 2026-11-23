@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { IconButton } from "../../components/ui";
 import { useMascotEvents, useMascotStore } from "../../stores/mascot";
+import { AskBox } from "../chat/ChatPanel";
+import { useChat } from "../chat/store";
 import { useFocusStore } from "../focus/store";
 import { useHomeLayout } from "../home/layout";
 import { MASCOT_WIDGET } from "../home/registry";
@@ -16,7 +18,9 @@ const HOUR = 3_600_000;
 export const NUDGE_EVERY = 2 * HOUR;
 
 /** Telas em que o mascote do canto atrapalharia (ou onde ele já aparece de outro jeito). */
-const HIDDEN = [/^\/estudar/, /^\/busca/, /^\/notas\/.+/];
+const HIDDEN = [/^\/estudar/, /^\/busca/];
+/** Tela de uma nota: o mascote abre a conversa já com a nota (para tirar dúvidas ou editá-la). */
+const NOTE_SCREEN = /^\/notas\/.+/;
 
 /** Avisos importantes o bastante para o mascote abrir o balão sozinho. */
 const NUDGES = new Set(["due", "streak-risk", "welcome", "backup"]);
@@ -26,7 +30,14 @@ export function Companion() {
   const active = useMascot();
   const enabled = useMascotStore((s) => s.companion);
   const { pathname } = useLocation();
-  const hidden = !active || !enabled || HIDDEN.some((r) => r.test(pathname));
+  // Com a conversa aberta, o mascote já está nela.
+  const chatOpen = useChat((s) => s.panel);
+  const hidden =
+    !active ||
+    !enabled ||
+    chatOpen ||
+    HIDDEN.some((r) => r.test(pathname)) ||
+    pathname.startsWith("/conversas");
   if (hidden) return null;
   return <CompanionInner />;
 }
@@ -38,6 +49,7 @@ function CompanionInner() {
   const [open, setOpen] = useState(false);
   const [quizMood, setQuizMood] = useState<AvatarMotion>();
   const { pathname } = useLocation();
+  const onNote = NOTE_SCREEN.test(pathname);
   // O indicador do timer fica no mesmo canto; o mascote sobe para não cobri-lo.
   const pill = useFocusStore(
     (s) => s.timer.status !== "idle" && !["/", "/foco", "/estudar"].includes(pathname),
@@ -48,7 +60,9 @@ function CompanionInner() {
   );
 
   // Abre sozinho para avisos importantes, no máximo a cada duas horas e nunca silenciado.
-  const nudgeKind = message && NUDGES.has(message.kind) && !onHomeWidget ? message.kind : undefined;
+  // Na nota, não interrompe quem está escrevendo.
+  const nudgeKind =
+    message && NUDGES.has(message.kind) && !onHomeWidget && !onNote ? message.kind : undefined;
   useEffect(() => {
     if (!nudgeKind) return;
     const { lastNudgeAt, snoozedUntil, set } = useMascotStore.getState();
@@ -73,18 +87,15 @@ function CompanionInner() {
     setOpen(true);
   }, [event, show]);
 
-  if (!active || !message) return null;
+  if (!active || (!message && !onNote)) return null;
 
   const close = () => {
     setOpen(false);
     setQuizMood(undefined);
     dismiss();
   };
-  const restingMood: AvatarMotion = open
-    ? message.mood
-    : message.kind.endsWith("done")
-      ? "happy"
-      : "idle";
+  const restingMood: AvatarMotion =
+    open && message ? message.mood : message?.kind.endsWith("done") ? "happy" : "idle";
 
   return (
     <div
@@ -95,7 +106,7 @@ function CompanionInner() {
       }`}
       data-testid="companion"
     >
-      {open && (
+      {open && message && (
         <SpeechBubble side="bottom" className="w-80 max-w-[calc(100vw-1.5rem)] shadow-lg">
           <MascotPanel
             active={active}
@@ -110,6 +121,9 @@ function CompanionInner() {
               </IconButton>
             }
           />
+          <div className="mt-3">
+            <AskBox onAsk={close} />
+          </div>
           <button
             type="button"
             className="mt-1 inline-flex items-center gap-1 text-xs text-muted hover:text-fg"
@@ -129,7 +143,11 @@ function CompanionInner() {
         type="button"
         aria-label={open ? `Fechar ${active.persona.name}` : `Falar com ${active.persona.name}`}
         aria-expanded={open}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => {
+          if (open) close();
+          else if (onNote) useChat.getState().open({ includeNote: true });
+          else setOpen(true);
+        }}
         className="relative rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <MascotAvatar

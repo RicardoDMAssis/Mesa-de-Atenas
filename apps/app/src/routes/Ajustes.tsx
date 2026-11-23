@@ -1,12 +1,16 @@
-import { setSetting } from "@estudarella/db";
+import { formatInterval } from "@estudarella/core";
+import { DEFAULT_SCHEDULE_KEY, type DeckSettings, getSetting, setSetting } from "@estudarella/db";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Card, PageTitle } from "../components/Card";
-import { ConfirmDialog, Select } from "../components/ui";
+import { Button, ConfirmDialog, Select } from "../components/ui";
 import { useDatabase } from "../data/DatabaseProvider";
 import { ROLLOVER_KEY, useRolloverHour } from "../data/hooks";
+import { useLiveQuery } from "../data/useLiveQuery";
+import { AiSettings } from "../features/ai/AiSettings";
 import { AppearanceSettings } from "../features/appearance/AppearanceSettings";
 import { downloadBackup, restoreBackup } from "../features/backup/backup";
+import { DeckScheduleDialog } from "../features/cards/DeckScheduleDialog";
 import { requestNotifyPermission } from "../features/focus/notify";
 import { useFocusStore } from "../features/focus/store";
 import { MascotSettings } from "../features/mascot/MascotSettings";
@@ -18,6 +22,7 @@ export function Ajustes() {
       <div className="grid gap-4">
         <AppearanceSettings />
         <MascotSettings />
+        <AiSettings />
         <EstudoEBackup />
         <Card title="Diagnóstico">
           <p className="text-sm text-muted">
@@ -32,6 +37,33 @@ export function Ajustes() {
         </Card>
       </div>
     </>
+  );
+}
+
+/** Intervalos de revisão aplicados a todos os baralhos de uma vez. */
+function GlobalSchedule() {
+  const [open, setOpen] = useState(false);
+  const { data } = useLiveQuery(["settings"], (db) =>
+    getSetting<DeckSettings>(db, DEFAULT_SCHEDULE_KEY),
+  );
+  const settings: DeckSettings = data?.mode ? data : { mode: "auto" };
+  const i = settings.intervals;
+  const fmt = (minutes: number) => formatInterval(minutes * 60_000);
+  const summary =
+    settings.mode === "custom" && i
+      ? `Personalizado: Errei ${fmt(i.again)}, Difícil ${fmt(i.hard)}, Bom ${fmt(i.good)}, Fácil ${fmt(i.easy)}.`
+      : "Automático (FSRS): o app calcula o melhor momento para cada card.";
+  return (
+    <div className="mt-4 grid gap-1.5 border-t border-line pt-4 text-sm">
+      <span className="font-medium">Intervalos de revisão (todos os baralhos)</span>
+      <span className="text-xs text-muted" data-testid="global-schedule-summary">
+        {data?.mode ? summary : "Cada baralho usa o próprio agendamento."}
+      </span>
+      <Button className="justify-self-start" onClick={() => setOpen(true)}>
+        Mudar para todos os baralhos
+      </Button>
+      <DeckScheduleDialog open={open} onClose={() => setOpen(false)} settings={settings} />
+    </div>
   );
 }
 
@@ -65,6 +97,7 @@ function EstudoEBackup() {
             Revisões feitas antes desse horário contam para o dia anterior.
           </span>
         </label>
+        <GlobalSchedule />
       </Card>
       <TimerSettingsCard />
       <Card title="Backup">

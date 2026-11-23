@@ -1,0 +1,11 @@
+Capítulo 3 — Citologia
+
+A célula é a menor unidade estrutural e funcional dos seres vivos. Todos os organismos são formados por uma ou mais células, que se originam sempre de outras células preexistentes. Essa ideia, conhecida como teoria celular, foi proposta no século XIX por Schleiden e Schwann.
+
+As células podem ser procariontes ou eucariontes. Nas procariontes, como as bactérias, o material genético fica disperso no citoplasma, sem envoltório nuclear. Nas eucariontes, presentes em animais, plantas e fungos, o núcleo é delimitado por uma membrana dupla chamada carioteca.
+
+A membrana plasmática envolve a célula e controla a entrada e a saída de substâncias. Ela é formada por uma bicamada de fosfolipídios, na qual se inserem proteínas. Por isso, diz-se que a membrana tem permeabilidade seletiva.
+
+No citoplasma encontram-se as organelas. As mitocôndrias realizam a respiração celular e produzem a maior parte do ATP. Os ribossomos fabricam proteínas, e o retículo endoplasmático participa do transporte de substâncias. O complexo de Golgi modifica, armazena e exporta proteínas, enquanto os lisossomos fazem a digestão intracelular.
+
+47

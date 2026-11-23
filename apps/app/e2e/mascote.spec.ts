@@ -34,6 +34,11 @@ test("escolher mascote: Início, canto da tela, busca, revisão e desligar", asy
   await searchMascot.getByRole("button", { name: "Criar nota “fotossintese”" }).click();
   await expect(page).toHaveURL(/\/notas\/.+/);
   await expect(page.getByLabel("Título da nota")).toHaveValue("fotossintese");
+  // Na nota, o mascote fica no canto e abre a conversa (com a nota aberta incluída).
+  await page.getByRole("button", { name: "Falar com Croaquinho" }).click();
+  await expect(page.getByTestId("mascot-chat")).toBeVisible();
+  await expect(page.getByTestId("companion")).toHaveCount(0);
+  await page.getByTestId("mascot-chat").getByRole("button", { name: "Fechar conversa" }).click();
   await page.goto("/busca?q=fotossintese");
   await expect(searchMascot).toContainText("Achei 1 nota");
   await expect(searchMascot).toHaveAttribute("data-mood", "happy");

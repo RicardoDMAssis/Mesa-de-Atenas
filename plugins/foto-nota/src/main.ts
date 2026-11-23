@@ -1,7 +1,9 @@
 import { app, PluginError } from "@estudarella/plugin-sdk";
+import { AI_SIDE, cleanTranscription, splitTitle, TRANSCRIBE_SYSTEM, transcribePrompt } from "./ai";
 import { guessTitle, tidyOcrText } from "./cleanup";
 import { drawPhoto, type Photo, toJpeg } from "./image";
 import { cancelReading, readText } from "./ocr";
+import { DEFAULT_PREP, preparePhoto } from "./prepare";
 
 /*
  * Foto para nota: o usuário tira ou escolhe fotos (livro, apostila, quadro), o plugin lê o
@@ -10,8 +12,6 @@ import { cancelReading, readText } from "./ocr";
  */
 
 const MAX_PHOTOS = 10;
-/** Lado maior da imagem entregue ao leitor (mais que isso só deixa lento). */
-const OCR_SIDE = 2400;
 /** Lado maior da foto guardada junto da nota. */
 const KEEP_SIDE = 1800;
 const LOW_CONFIDENCE = 60;
@@ -26,6 +26,8 @@ interface Result {
   title: string;
   text: string;
   confidence: number;
+  /** Quem leu: o leitor do aparelho ou a IA. */
+  by: "aparelho" | "ia";
 }
 
 const state: {
@@ -60,6 +62,9 @@ function show(...nodes: (Node | null | false)[]) {
 }
 
 function message(error: unknown): string {
+  if (error instanceof PluginError && error.code === "forbidden" && /: ai\.$/.test(error.message)) {
+    return "Falta permitir o uso da IA: abra Plugins e toque em “Permitir” no Foto para nota.";
+  }
   if (error instanceof PluginError) return error.message;
   return error instanceof Error ? error.message : String(error);
 }
@@ -175,18 +180,22 @@ async function read() {
   try {
     const total = state.photos.length;
     for (const [i, photo] of state.photos.entries()) {
-      const canvas = await drawPhoto(photo, OCR_SIDE, true);
+      const canvas = await preparePhoto(photo, DEFAULT_PREP);
       if (cancelled) return;
       const label = total > 1 ? `Lendo a foto ${i + 1} de ${total}` : "Lendo a foto";
-      const result = await readText(canvas, (p) => {
-        if (p.stage === "loading") {
-          status.textContent = "Preparando o leitor…";
-          bar.value = p.progress;
-        } else {
-          status.textContent = `${label}… ${Math.round(p.progress * 100)}%`;
-          bar.value = (i + p.progress) / total;
-        }
-      });
+      const result = await readText(
+        canvas,
+        (p) => {
+          if (p.stage === "loading") {
+            status.textContent = "Preparando o leitor…";
+            bar.value = p.progress;
+          } else {
+            status.textContent = `${label}… ${Math.round(p.progress * 100)}%`;
+            bar.value = (i + p.progress) / total;
+          }
+        },
+        DEFAULT_PREP,
+      );
       texts.push(result.text);
       confidence += result.confidence / total;
     }
@@ -203,8 +212,71 @@ async function read() {
   state.raw = texts.join("\n\n");
   const tidy = tidyOcrText(state.raw, { keepLines: state.keepLines });
   const { title, rest } = guessTitle(tidy);
-  state.result = { title, text: rest, confidence };
+  state.result = { title, text: rest, confidence, by: "aparelho" };
   render();
+}
+
+/** Lê as fotos com a IA do app (letra de mão, foto difícil). */
+async function readWithAi() {
+  const status = el("p", { className: "status", role: "status" }, "Preparando as fotos…");
+  let cancelled = false;
+  show(
+    el("h1", {}, "Lendo com IA"),
+    status,
+    el("progress", {}),
+    el(
+      "p",
+      { className: "muted" },
+      "As fotos vão para o serviço de IA configurado no app. Pode levar alguns segundos por foto.",
+    ),
+    el(
+      "div",
+      { className: "actions" },
+      button("Cancelar", () => {
+        cancelled = true;
+        render();
+      }),
+    ),
+  );
+  const texts: string[] = [];
+  try {
+    const total = state.photos.length;
+    for (const [i, photo] of state.photos.entries()) {
+      const jpeg = await toJpeg(await drawPhoto(photo, AI_SIDE), 0.85);
+      if (cancelled) return;
+      status.textContent = total > 1 ? `Lendo a foto ${i + 1} de ${total}…` : "Lendo a foto…";
+      const { text } = await app.ai.complete({
+        system: TRANSCRIBE_SYSTEM,
+        prompt: transcribePrompt(i, total),
+        images: [await dataUrl(jpeg)],
+        maxTokens: 6000,
+      });
+      if (cancelled) return;
+      texts.push(cleanTranscription(text));
+    }
+  } catch (error) {
+    if (cancelled) return;
+    if (error instanceof PluginError && error.code === "cancelled") return render();
+    show(
+      el("h1", {}, "Não deu para ler com IA"),
+      el("p", {}, message(error)),
+      el("div", { className: "actions" }, button("Voltar", render, "primary")),
+    );
+    return;
+  }
+  state.raw = texts.join("\n\n");
+  const { title, rest } = splitTitle(state.raw);
+  state.result = { title, text: rest, confidence: 100, by: "ia" };
+  render();
+}
+
+function dataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
 // ---------- criar a nota ----------
@@ -311,6 +383,13 @@ function startScreen() {
           () => void read(),
           "primary",
         ),
+        button("Ler com IA", () => void readWithAi()),
+      ),
+    hasPhotos &&
+      el(
+        "p",
+        { className: "muted small" },
+        "“Ler texto” lê neste aparelho, sem enviar nada. “Ler com IA” é melhor para letra de mão, fórmulas e fotos difíceis, mas envia as fotos para o serviço de IA que você configurou no app.",
       ),
     el(
       "p",
@@ -334,12 +413,15 @@ function resultScreen(result: Result) {
 
   show(
     el("h1", {}, "Confira o texto"),
-    result.confidence < LOW_CONFIDENCE && !empty
+    result.by === "aparelho" && result.confidence < LOW_CONFIDENCE && !empty
       ? el(
           "p",
           { className: "warning", role: "note" },
-          "Parte do texto pode ter sido lida errado (foto escura, torta ou letra de mão). Confira antes de criar.",
+          "Parte do texto pode ter sido lida errado (foto escura, torta ou letra de mão). Confira antes de criar, ou tente “Ler de novo com IA”.",
         )
+      : null,
+    result.by === "ia"
+      ? el("p", { className: "muted small" }, "Lido com IA. Confira: a IA também pode errar.")
       : null,
     empty
       ? el(
@@ -350,19 +432,20 @@ function resultScreen(result: Result) {
       : null,
     titleLabel,
     textLabel,
-    el(
-      "label",
-      { className: "check" },
-      el("input", {
-        type: "checkbox",
-        checked: state.keepLines,
-        onchange: (e: Event) => {
-          state.keepLines = (e.target as HTMLInputElement).checked;
-          text.value = guessTitle(tidyOcrText(state.raw, { keepLines: state.keepLines })).rest;
-        },
-      }),
-      "Manter as quebras de linha da foto",
-    ),
+    result.by === "aparelho" &&
+      el(
+        "label",
+        { className: "check" },
+        el("input", {
+          type: "checkbox",
+          checked: state.keepLines,
+          onchange: (e: Event) => {
+            state.keepLines = (e.target as HTMLInputElement).checked;
+            text.value = guessTitle(tidyOcrText(state.raw, { keepLines: state.keepLines })).rest;
+          },
+        }),
+        "Manter as quebras de linha da foto",
+      ),
     el(
       "label",
       { className: "check" },
@@ -388,6 +471,7 @@ function resultScreen(result: Result) {
             void app.ui.toast(message(error));
           }
         }),
+      result.by === "aparelho" && button("Ler de novo com IA", () => void readWithAi()),
       button("Voltar às fotos", () => {
         state.result = null;
         render();

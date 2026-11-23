@@ -13,7 +13,9 @@ export interface RpcError {
     | "invalid_params"
     | "internal"
     | "rate_limited"
-    | "cancelled";
+    | "cancelled"
+    /** O recurso existe, mas não está disponível agora (ex.: IA não configurada). */
+    | "unavailable";
   message: string;
 }
 

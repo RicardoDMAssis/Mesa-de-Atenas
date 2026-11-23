@@ -176,6 +176,7 @@ export function Plugins() {
                       <p className="mt-1 text-sm text-muted">{manifest.description}</p>
                     )}
                     <PluginUsage plugin={p} />
+                    <NewPermissions plugin={p} />
                   </div>
                   <label className="flex shrink-0 items-center gap-2 text-sm">
                     <input
@@ -442,4 +443,33 @@ function PluginUsage({ plugin }: { plugin: LoadedPluginInfo }) {
   ].filter(Boolean);
   if (parts.length === 0) return null;
   return <p className="mt-1 text-xs text-muted">{parts.join(" · ")}</p>;
+}
+
+/**
+ * Uma versão nova do plugin pede uma permissão que o usuário ainda não deu (ex.: Foto para nota
+ * passou a ler com IA). Sem isso, a função nova só daria "sem permissão".
+ */
+function NewPermissions({ plugin }: { plugin: LoadedPluginInfo }) {
+  const { db } = useDatabase();
+  const { manifest, record } = plugin;
+  const missing = manifest.permissions.filter((x) => !record.grantedPermissions.includes(x));
+  if (!record.enabled || missing.length === 0) return null;
+  return (
+    <div className="mt-2 rounded-lg border border-line bg-bg p-3 text-sm" role="status">
+      <p className="font-medium">Esta versão pede permissão para:</p>
+      <ul className="mt-1 list-disc pl-5 text-muted">
+        {missing.map((x) => (
+          <li key={x}>{PERMISSION_LABELS[x]}</li>
+        ))}
+      </ul>
+      <Button
+        size="sm"
+        variant="primary"
+        className="mt-2"
+        onClick={() => setPluginEnabled(db, manifest.id, true, manifest.permissions)}
+      >
+        Permitir
+      </Button>
+    </div>
+  );
 }

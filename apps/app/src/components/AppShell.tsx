@@ -1,13 +1,16 @@
 import { LayoutGrid, Search } from "lucide-react";
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
+import { AiConsentDialog } from "../features/ai/consent";
 import { AppBackground } from "../features/appearance/background";
+import { ChatHost } from "../features/chat/ChatPanel";
 import { FocusPill } from "../features/focus/FocusPill";
 import { FocusTicker } from "../features/focus/useFocusTimer";
 import { Companion } from "../features/mascot/Companion";
 import { DailyReminder } from "../features/mascot/DailyReminder";
 import { FocusWatcher } from "../features/mascot/FocusWatcher";
 import { NoteTitlesSync } from "../features/notes/titles";
+import { MiniPlayer } from "../features/player/MiniPlayer";
 import { BackButton } from "../navigation/BackButton";
 import { Launcher } from "../navigation/Launcher";
 import { screenFor, useLauncher, useNavPrefs, useScreens } from "../navigation/screens";
@@ -57,6 +60,8 @@ export function AppShell() {
       <PluginPanel />
       <CardProposalDialog />
       <PluginRequestDialog />
+      <AiConsentDialog />
+      <ChatHost />
       <Companion />
       <DailyReminder />
       <FocusWatcher />
@@ -97,11 +102,14 @@ export function AppShell() {
         )}
       </nav>
 
-      <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-8 md:py-10">
-          <Outlet />
-        </div>
-      </main>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-8 md:py-10">
+            <Outlet />
+          </div>
+        </main>
+        <MiniPlayer />
+      </div>
 
       <nav
         aria-label="Barra inferior"

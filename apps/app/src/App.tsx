@@ -4,6 +4,7 @@ import { Ajustes } from "./routes/Ajustes";
 import { Baralho } from "./routes/Baralho";
 import { Baralhos } from "./routes/Baralhos";
 import { Busca } from "./routes/Busca";
+import { Conversas } from "./routes/Conversas";
 import { Diagnostico } from "./routes/Diagnostico";
 import { EmBreve } from "./routes/EmBreve";
 import { Estudar } from "./routes/Estudar";
@@ -29,6 +30,8 @@ export function App() {
         <Route path="busca" element={<Busca />} />
         <Route path="grafo" element={<Grafo />} />
         <Route path="foco" element={<Foco />} />
+        <Route path="conversas" element={<Conversas />} />
+        <Route path="conversas/:id" element={<Conversas />} />
         <Route path="progresso" element={<Progresso />} />
         <Route path="plugins" element={<Plugins />} />
         <Route path="plugins/:pluginId" element={<PluginPage />} />

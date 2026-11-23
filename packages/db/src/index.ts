@@ -12,6 +12,7 @@ export * from "./queries/assets";
 export * from "./queries/backup";
 export { active, softDelete } from "./queries/base";
 export * from "./queries/cards";
+export * from "./queries/chat";
 export * from "./queries/decks";
 export * from "./queries/graph";
 export * from "./queries/notes";

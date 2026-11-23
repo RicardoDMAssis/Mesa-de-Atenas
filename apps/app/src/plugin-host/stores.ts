@@ -59,10 +59,13 @@ export const useCardProposal = create<{
 export type CardRequest =
   | {
       kind: "batch";
-      pluginId: string;
+      /** Plugin que pediu (`null`: o próprio app, ex.: cards gerados com IA). */
+      pluginId: string | null;
       pluginName: string;
       items: BatchCardItem[];
       deckName?: string;
+      /** Nota de onde os cards saíram (fica ligada a cada card). */
+      noteId?: string;
       resolve: (ids: string[]) => void;
     }
   | {
@@ -87,6 +90,14 @@ export type CardRequest =
       resolve: (noteId: string | null) => void;
     }
   | {
+      kind: "auth";
+      pluginName: string;
+      /** Endereço de login já conferido (origem em `network`, `state`, `redirect_uri`). */
+      url: URL;
+      state: string;
+      resolve: (callbackUrl: string | null) => void;
+    }
+  | {
       kind: "pickFile";
       pluginName: string;
       accept?: string[];
@@ -104,6 +115,7 @@ const EMPTY: { [K in CardRequest["kind"]]: Answer<K> } = {
   delete: 0,
   pickFile: null,
   note: null,
+  auth: null,
 };
 
 export const usePluginRequest = create<{

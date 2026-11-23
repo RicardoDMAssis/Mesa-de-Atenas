@@ -469,19 +469,30 @@ assinatura e os backups que o usuário gera; notas e cards continuam só no apar
 - [ ] Backup na nuvem: automático e manual, várias versões, criptografia opcional no aparelho
 - [ ] Restauração que **mescla** (a edição mais recente vence; histórico de revisões somado), para usar mais de um aparelho
 - [ ] Planos e limites como configuração no servidor (espaço e versões de backup, créditos de IA)
-- [ ] IA com a chave do próprio usuário (Google AI Studio, Groq, OpenRouter e outros compatíveis com OpenAI), guardada só no aparelho
+- [x] IA com a chave do próprio usuário (Google AI Studio, Groq, OpenRouter e outros compatíveis com OpenAI), guardada só no aparelho (2026-11-19)
 - [ ] IA por assinatura: intermediária no servidor com limite diário e semanal
-- [ ] Método `ai.*` para plugins (permissão `ai`), igual nas duas fontes de IA
-- [ ] Mascote com IA: tirar dúvidas gerais, conversar e criar notas a pedido (com confirmação)
-- [ ] IA: gerar cards de uma nota e explicar a resposta de um card
-- [ ] "Ler com IA" no plugin Foto para nota (letra de mão)
+- [x] Método `ai.*` para plugins (permissão `ai`), igual nas duas fontes de IA (`ai.complete`, com imagens)
+- [x] Mascote com IA: tirar dúvidas gerais, conversar e criar notas a pedido (com confirmação)
+- [x] Conversas guardadas como no ChatGPT/Gemini (lista, busca, renomear), pelo mascote do canto, widget do Início e tela "Conversas"; resposta aos poucos e formatada; por voz (falar e ouvir) — `documentos/relatorio-conversas.md`
+- [x] IA: gerar cards de uma nota e explicar a resposta de um card
+- [x] "Ler com IA" no plugin Foto para nota (letra de mão)
 - [ ] Plugin Analisador de Edital
 
-Plano: `instruções/fase-5.md`
+Plano: `instruções/fase-5.md` · IA (passos 6, 8 e 9, feitos em 2026-11-19):
+`documentos/relatorio-fase-5-ia.md`. Falta o que depende do servidor: conta, backup na nuvem,
+mesclagem, IA por assinatura e pagamento.
 
 Já feito antes da Fase 5 (2026-11-18): **plugin Foto para nota** (lê o texto de fotos no próprio
 aparelho e sugere uma nota) e o método `notes.propose` (permissão `notes:create`), que o mascote
 com IA também vai usar. Relatório: `documentos/relatorio-foto-nota.md`
+
+Também (2026-11-18): **plugin Spotify** (o que está tocando, controles, playlists para estudar e
+aparelhos) e o login OAuth para plugins (permissão `accounts`). Relatório:
+`documentos/relatorio-spotify.md`
+
+Também (2026-11-19): **plugin SoundCloud** e o **player de música do app** (barra que continua
+tocando ao trocar de tela), sem login nem limite de usuários. Relatório:
+`documentos/relatorio-soundcloud.md`
 
 ### Fase 6 — Distribuição pública
 - [ ] Publicação na Play Store e site

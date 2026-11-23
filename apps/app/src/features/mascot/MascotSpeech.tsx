@@ -17,6 +17,7 @@ import { Button } from "../../components/ui";
 import { useDatabase } from "../../data/DatabaseProvider";
 import { useMascotStore } from "../../stores/mascot";
 import { downloadBackup } from "../backup/backup";
+import { useChat } from "../chat/store";
 import { MascotAvatar } from "./MascotAvatar";
 import { MascotQuiz } from "./MascotQuiz";
 import {
@@ -201,6 +202,16 @@ export function MascotPanel({
             </div>
           )}
           <div className="mt-2 flex flex-wrap gap-x-3">
+            <button
+              type="button"
+              className="min-h-8 text-xs font-medium text-accent hover:underline"
+              onClick={() => {
+                onLeave?.();
+                useChat.getState().open();
+              }}
+            >
+              Conversar
+            </button>
             {extras.map((action) => (
               <button
                 key={action}

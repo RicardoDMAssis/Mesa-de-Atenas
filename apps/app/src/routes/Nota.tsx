@@ -15,6 +15,8 @@ import { ConfirmDialog, EmptyState, Menu } from "../components/ui";
 import { useDatabase } from "../data/DatabaseProvider";
 import { useSubjects } from "../data/hooks";
 import { useLiveQuery } from "../data/useLiveQuery";
+import { useGenerateCards } from "../features/ai/GenerateCards";
+import { useChat } from "../features/chat/store";
 import { LocalGraph } from "../features/graph/LocalGraph";
 import { clearDraft, readDraft, saveDraft } from "../features/notes/drafts";
 import { HighlightLegend } from "../features/notes/HighlightLegend";
@@ -24,8 +26,9 @@ import { linkTargets } from "../features/notes/noteLink";
 import { noteLabel } from "../features/notes/titles";
 import { useHighlightPrefs, useHighlights } from "../plugin-host/highlights";
 import { PluginSuggestions } from "../plugin-host/PluginSuggestions";
+import { usePlugins } from "../plugin-host/registry";
 import { SelectionCommands } from "../plugin-host/SelectionCommands";
-import { useActiveNote } from "../plugin-host/stores";
+import { useActiveNote, usePluginPanel } from "../plugin-host/stores";
 
 const SAVE_DELAY = 500;
 
@@ -155,6 +158,24 @@ function NoteScreen({ id }: { id: string }) {
   );
   const showHighlights = useHighlightPrefs((s) => s.show);
   const hasHighlighters = useHighlights((s) => s.highlighter.size > 0);
+  const generate = useGenerateCards();
+  // Comandos de plugins que agem sobre a nota inteira (ex.: exportar), no menu da nota.
+  const plugins = usePlugins((s) => s.plugins);
+  const noteCommands = plugins
+    .filter((p) => p.record.enabled && p.manifest.contributes.panel)
+    .flatMap((p) =>
+      p.manifest.contributes.commands
+        .filter((c) => c.context === "palette")
+        .map((c) => ({
+          label: c.title,
+          onSelect: () =>
+            usePluginPanel.getState().show(p.manifest.id, {
+              surface: "panel",
+              command: { id: c.id, selection: "" },
+              note: { id, title },
+            }),
+        })),
+    );
 
   const createLinked = useCallback(
     async (newTitle: string) => {
@@ -180,6 +201,7 @@ function NoteScreen({ id }: { id: string }) {
 
   return (
     <article>
+      {generate.dialog}
       <div className="mb-4 flex items-center gap-2">
         <Link
           to="/notas"
@@ -216,6 +238,20 @@ function NoteScreen({ id }: { id: string }) {
                   },
                 ]
               : []),
+            {
+              label: "Perguntar à IA sobre esta nota",
+              onSelect: () => useChat.getState().open({ newChat: true, includeNote: true }),
+            },
+            {
+              label: "Gerar cards com IA",
+              onSelect: () =>
+                void generate.start({
+                  id,
+                  title,
+                  text: plainText || draft.current.body?.plainText || note.plainText,
+                }),
+            },
+            ...noteCommands,
             { label: "Excluir nota", danger: true, onSelect: () => setConfirmDelete(true) },
           ]}
         />
