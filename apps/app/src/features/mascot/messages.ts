@@ -60,7 +60,9 @@ export type MessageKind =
   | "week"
   | "focus-done"
   | "break-done"
-  | "plugin";
+  | "plugin"
+  | "exam-time"
+  | "exam-done";
 
 export interface MascotMessage {
   kind: MessageKind;
@@ -392,5 +394,54 @@ export function focusPhaseMessage(
         : "Pausa encerrada. Vamos para mais um bloco de foco?",
     mood: "idle",
     actions: ["focus"],
+  };
+}
+
+/** Aviso de tempo na prova (5 min ou 1 min restantes). */
+export function examTimeMessage(msLeft: number): MascotMessage {
+  const minutes = Math.round(msLeft / 60_000);
+  return {
+    kind: "exam-time",
+    text:
+      minutes <= 1
+        ? "Falta 1 minuto! Confira as questões em branco: a prova é entregue sozinha quando o tempo acabar."
+        : `Faltam ${minutes} minutos. Bom momento para revisar as questões marcadas.`,
+    mood: "thinking",
+    actions: [],
+  };
+}
+
+/** Reação à nota da prova (`percent` de 0 a 1). */
+export function examResultMessage(
+  result: { percent: number; pending: number },
+  persona: Persona,
+  random: () => number = Math.random,
+): MascotMessage {
+  const p = result.percent;
+  const text =
+    result.pending > 0
+      ? "Prova entregue! Corrija as dissertativas para ver a nota final."
+      : p >= 0.9
+        ? pick(
+            [
+              `Que prova! ${Math.round(p * 100)}% de acerto. ${persona.catchphrase}`,
+              "Mandou muito bem!",
+            ],
+            random,
+          )
+        : p >= 0.6
+          ? pick(
+              [
+                "Boa prova! Transforme os erros em cards para não esquecer.",
+                `${Math.round(p * 100)}% de acerto. Dá para chegar lá: refaça só as que errou.`,
+              ],
+              random,
+            )
+          : "Essa foi puxada. Veja as explicações e refaça só as que errou: é assim que a gente aprende.";
+  return {
+    kind: "exam-done",
+    text,
+    mood: result.pending > 0 || p >= 0.6 ? "happy" : "thinking",
+    actions: [],
   };
 }

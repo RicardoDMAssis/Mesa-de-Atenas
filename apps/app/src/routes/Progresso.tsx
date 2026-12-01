@@ -12,7 +12,7 @@ export function Progresso() {
 
   return (
     <>
-      <PageTitle subtitle="Um dia conta quando você responde um card ou conclui um bloco de foco.">
+      <PageTitle subtitle="Um dia conta quando você responde um card, conclui um bloco de foco ou entrega uma prova.">
         Progresso
       </PageTitle>
       <div className="grid gap-4">
@@ -29,6 +29,11 @@ export function Progresso() {
             label="de acerto em 30 dias"
           />
         </div>
+        {p.exams30 > 0 && (
+          <p className="-mt-2 text-sm text-muted">
+            {p.exams30 === 1 ? "1 prova entregue" : `${p.exams30} provas entregues`} em 30 dias.
+          </p>
+        )}
 
         <Card title="Cards respondidos por dia">
           <BarChart data={p.reviews30} unit="respostas" label="Cards respondidos por dia" />

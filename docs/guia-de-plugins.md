@@ -49,7 +49,7 @@ JavaScript e o kit.
 | **Entrar na conta de um serviço de fora** (login OAuth, ex.: Spotify)              | permissão `accounts` + a origem do login em `network`           |
 | **Tocar música no player do app** (SoundCloud; continua ao trocar de tela)         | permissão `player`                                              |
 | **Usar a IA do app** (texto e até 4 imagens; o plugin não vê a chave nem a fonte)  | permissão `ai`                                                  |
-| **Agir sobre a nota inteira** pelo menu "Ações da nota" (ex.: exportar)           | `contributes.panel` + comando com `"context": "palette"`        |
+| **Agir sobre a nota inteira** pelo menu "Ações da nota" (ex.: exportar)            | `contributes.panel` + comando com `"context": "palette"`        |
 
 **Ainda não disponível:**
 

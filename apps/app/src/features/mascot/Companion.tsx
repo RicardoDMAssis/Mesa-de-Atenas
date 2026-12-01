@@ -18,7 +18,7 @@ const HOUR = 3_600_000;
 export const NUDGE_EVERY = 2 * HOUR;
 
 /** Telas em que o mascote do canto atrapalharia (ou onde ele já aparece de outro jeito). */
-const HIDDEN = [/^\/estudar/, /^\/busca/];
+const HIDDEN = [/^\/estudar/, /^\/busca/, /^\/provas\/tentativas\//];
 /** Tela de uma nota: o mascote abre a conversa já com a nota (para tirar dúvidas ou editá-la). */
 const NOTE_SCREEN = /^\/notas\/.+/;
 

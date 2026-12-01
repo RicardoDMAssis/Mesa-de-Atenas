@@ -20,6 +20,10 @@ const TABLES = {
   settings: schema.settings,
   chat_sessions: schema.chatSessions,
   chat_messages: schema.chatMessages,
+  exams: schema.exams,
+  exam_questions: schema.examQuestions,
+  exam_attempts: schema.examAttempts,
+  exam_answers: schema.examAnswers,
 } as const satisfies Record<string, SQLiteTable>;
 
 type TableName = keyof typeof TABLES;

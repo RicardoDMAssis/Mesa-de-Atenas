@@ -251,6 +251,10 @@ function NoteScreen({ id }: { id: string }) {
                   text: plainText || draft.current.body?.plainText || note.plainText,
                 }),
             },
+            {
+              label: "Gerar prova com IA",
+              onSelect: () => navigate(`/provas?nova=ia&nota=${id}`),
+            },
             ...noteCommands,
             { label: "Excluir nota", danger: true, onSelect: () => setConfirmDelete(true) },
           ]}

@@ -2,6 +2,7 @@ import {
   type AnySQLiteColumn,
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -163,7 +164,8 @@ export const studySessions = sqliteTable(
   "study_sessions",
   {
     ...syncColumns,
-    kind: text("kind", { enum: ["focus", "review"] }).notNull(),
+    /** `exam`: tempo fazendo uma prova (conta na sequência de dias). */
+    kind: text("kind", { enum: ["focus", "review", "exam"] }).notNull(),
     startedAt: integer("started_at").notNull(),
     endedAt: integer("ended_at"),
     subjectId: text("subject_id").references(() => subjects.id),
@@ -260,4 +262,112 @@ export const chatMessages = sqliteTable(
     } | null>(),
   },
   (t) => [index("chat_messages_session_idx").on(t.sessionId, t.createdAt)],
+);
+
+/** Opções de uma prova. */
+export interface ExamSettingsColumn {
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+}
+
+/** Provas e testes: não mexem no agendamento dos cards (ver `instruções/provas.md`). */
+export const exams = sqliteTable(
+  "exams",
+  {
+    ...syncColumns,
+    title: text("title").notNull(),
+    subjectId: text("subject_id").references(() => subjects.id),
+    /** Baralho de onde a prova saiu, se saiu de um. */
+    deckId: text("deck_id").references(() => decks.id),
+    /** Minutos; `null` = sem tempo. */
+    timeLimitMin: integer("time_limit_min"),
+    settings: text("settings", { mode: "json" })
+      .$type<ExamSettingsColumn>()
+      .notNull()
+      .default({ shuffleQuestions: false, shuffleOptions: false }),
+    source: text("source", { enum: ["manual", "ai", "deck"] })
+      .notNull()
+      .default("manual"),
+  },
+  (t) => [index("exams_updated_idx").on(t.updatedAt)],
+);
+
+export const examQuestions = sqliteTable(
+  "exam_questions",
+  {
+    ...syncColumns,
+    examId: text("exam_id")
+      .notNull()
+      .references(() => exams.id),
+    position: integer("position").notNull().default(0),
+    type: text("type", { enum: ["multiple", "essay"] }).notNull(),
+    prompt: text("prompt").notNull().default(""),
+    /** Hash de uma imagem no armazenamento de arquivos. */
+    imageAssetId: text("image_asset_id"),
+    options: text("options", { mode: "json" })
+      .$type<{ id: string; text: string }[]>()
+      .notNull()
+      .default([]),
+    correctOptionId: text("correct_option_id"),
+    expectedAnswer: text("expected_answer"),
+    explanation: text("explanation"),
+    points: real("points").notNull().default(1),
+    sourceCardId: text("source_card_id").references(() => cards.id),
+    sourceNoteId: text("source_note_id").references(() => notes.id),
+  },
+  (t) => [index("exam_questions_exam_idx").on(t.examId, t.position)],
+);
+
+export const examAttempts = sqliteTable(
+  "exam_attempts",
+  {
+    ...syncColumns,
+    examId: text("exam_id")
+      .notNull()
+      .references(() => exams.id),
+    startedAt: integer("started_at").notNull(),
+    /** Prazo (ms); `null` = sem tempo. */
+    deadline: integer("deadline"),
+    finishedAt: integer("finished_at"),
+    /** `grading`: entregue, com dissertativas esperando correção. */
+    status: text("status", { enum: ["in_progress", "grading", "done"] })
+      .notNull()
+      .default("in_progress"),
+    /** Ordem das questões e das alternativas sorteada nesta tentativa. */
+    order: text("order", { mode: "json" })
+      .$type<{ questions: string[]; options: Record<string, string[]> }>()
+      .notNull(),
+    score: real("score"),
+    /** Pontuação máxima no início (editar a prova depois não muda notas antigas). */
+    maxScore: real("max_score").notNull(),
+    /** Questão aberta por último (para retomar). */
+    currentIndex: integer("current_index").notNull().default(0),
+    /** Questões marcadas para rever antes de entregar. */
+    flagged: text("flagged", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** Sessão de estudo aberta para esta tentativa (progresso e sequência de dias). */
+    sessionId: text("session_id").references(() => studySessions.id),
+  },
+  (t) => [index("exam_attempts_exam_idx").on(t.examId, t.startedAt)],
+);
+
+export const examAnswers = sqliteTable(
+  "exam_answers",
+  {
+    ...syncColumns,
+    attemptId: text("attempt_id")
+      .notNull()
+      .references(() => examAttempts.id),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => examQuestions.id),
+    optionId: text("option_id"),
+    text: text("text"),
+    /** Fração dos pontos (0 a 1); `null` = dissertativa sem correção. */
+    fraction: real("fraction"),
+    /** Comentário da correção com IA. */
+    feedback: text("feedback"),
+    gradedBy: text("graded_by", { enum: ["auto", "self", "ai"] }),
+    answeredAt: integer("answered_at").notNull(),
+  },
+  (t) => [uniqueIndex("exam_answers_attempt_question_uq").on(t.attemptId, t.questionId)],
 );

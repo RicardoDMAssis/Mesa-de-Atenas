@@ -33,33 +33,41 @@ export interface ActivityData {
   reviews: { at: number; correct: boolean }[];
   /** Blocos de foco concluídos: quando terminaram e quantos minutos duraram. */
   focus: { at: number; minutes: number }[];
+  /** Provas entregues: quando terminaram e quantos minutos duraram. */
+  exams: { at: number; minutes: number }[];
 }
 
 /** Atividade desde `since` (ms). Para a sequência de dias, use `since = 0`. */
 export async function activitySince(db: Db, since: number): Promise<ActivityData> {
-  const [reviews, focus] = await Promise.all([
-    db
-      .select({ at: reviewLogs.reviewedAt, rating: reviewLogs.rating })
-      .from(reviewLogs)
-      .where(and(gte(reviewLogs.reviewedAt, since), active(reviewLogs))),
+  const sessionsOf = (kind: "focus" | "exam") =>
     db
       .select({ start: studySessions.startedAt, end: studySessions.endedAt })
       .from(studySessions)
       .where(
         and(
-          eq(studySessions.kind, "focus"),
+          eq(studySessions.kind, kind),
           isNotNull(studySessions.endedAt),
           gte(studySessions.startedAt, since),
           active(studySessions),
         ),
-      ),
+      );
+  const [reviews, focus, exams] = await Promise.all([
+    db
+      .select({ at: reviewLogs.reviewedAt, rating: reviewLogs.rating })
+      .from(reviewLogs)
+      .where(and(gte(reviewLogs.reviewedAt, since), active(reviewLogs))),
+    sessionsOf("focus"),
+    sessionsOf("exam"),
   ]);
-  return {
-    reviews: reviews.map((r) => ({ at: r.at, correct: r.rating > 1 })),
-    focus: focus.map((f) => ({
+  const minutes = (rows: { start: number; end: number | null }[]) =>
+    rows.map((f) => ({
       at: f.end ?? f.start,
       minutes: Math.round(((f.end ?? f.start) - f.start) / 60_000),
-    })),
+    }));
+  return {
+    reviews: reviews.map((r) => ({ at: r.at, correct: r.rating > 1 })),
+    focus: minutes(focus),
+    exams: minutes(exams),
   };
 }
 

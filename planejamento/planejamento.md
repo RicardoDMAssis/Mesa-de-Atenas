@@ -494,6 +494,17 @@ Também (2026-11-19): **plugin SoundCloud** e o **player de música do app** (ba
 tocando ao trocar de tela), sem login nem limite de usuários. Relatório:
 `documentos/relatorio-soundcloud.md`
 
+### Extras — Provas e testes (pedido em 2026-11-24)
+- [ ] Tela "Provas", separada da Revisão (não mexe no agendamento dos cards)
+- [ ] Questões de múltipla escolha e dissertativas, com imagem, explicação e peso
+- [ ] Tempo opcional (continua correndo com o app fechado; entrega automática)
+- [ ] Criar à mão, a partir de um baralho (sem IA) ou gerar com IA (com conferência antes de salvar)
+- [ ] Correção: automática na múltipla escolha; dissertativa à mão ou com IA
+- [ ] Resultado com nota, refazer só as erradas e "Criar cards dos erros"
+- [ ] Provas no backup e no progresso
+
+Plano: `instruções/provas.md`
+
 ### Fase 6 — Distribuição pública
 - [ ] Publicação na Play Store e site
 - [ ] Catálogo de plugins com verificação de hash

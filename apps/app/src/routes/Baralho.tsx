@@ -77,6 +77,10 @@ export function Baralho() {
                 label: "Praticar todos os cards",
                 onSelect: () => navigate(`/estudar?baralho=${id}&praticar=1`),
               },
+              {
+                label: "Gerar prova",
+                onSelect: () => navigate(`/provas?nova=baralho&baralho=${id}`),
+              },
               { label: "Intervalos de revisão", onSelect: () => setScheduling(true) },
               { label: "Excluir baralho", danger: true, onSelect: () => setRemoving("deck") },
             ]}

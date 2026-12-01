@@ -16,6 +16,9 @@ import { Notas } from "./routes/Notas";
 import { PluginPage } from "./routes/PluginPage";
 import { Plugins } from "./routes/Plugins";
 import { Progresso } from "./routes/Progresso";
+import { Prova } from "./routes/Prova";
+import { Provas } from "./routes/Provas";
+import { Tentativa } from "./routes/Tentativa";
 
 export function App() {
   return (
@@ -27,6 +30,9 @@ export function App() {
         <Route path="revisao" element={<Baralhos />} />
         <Route path="baralhos/:id" element={<Baralho />} />
         <Route path="estudar" element={<Estudar />} />
+        <Route path="provas" element={<Provas />} />
+        <Route path="provas/:id" element={<Prova />} />
+        <Route path="provas/tentativas/:id" element={<Tentativa />} />
         <Route path="busca" element={<Busca />} />
         <Route path="grafo" element={<Grafo />} />
         <Route path="foco" element={<Foco />} />

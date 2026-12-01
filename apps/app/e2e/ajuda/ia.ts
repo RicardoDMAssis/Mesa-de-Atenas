@@ -6,6 +6,7 @@ import { expect, type Page, type Route } from "@playwright/test";
  */
 
 export const KEY = "chave-de-teste-123";
+export const KEY2 = "chave-de-teste-456";
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai";
 
 export interface Sent {
@@ -13,15 +14,21 @@ export interface Sent {
   user: string;
   hasImage: boolean;
   model: string;
+  key: string;
 }
 
-export async function fakeGemini(page: Page) {
+/**
+ * `fail`: chaves que, por ora, recebem "limite atingido" (429) nas conversas, para testar a
+ * passagem para a próxima IA. Pode mudar no meio do teste.
+ */
+export async function fakeGemini(page: Page, { fail = new Set<string>() } = {}) {
   const sent: Sent[] = [];
   await page.context().route(`${GEMINI}/**`, async (route: Route) => {
     const req = route.request();
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    expect(req.headers().authorization).toBe(`Bearer ${KEY}`);
+    const key = (req.headers().authorization ?? "").replace(/^Bearer /, "");
+    expect([KEY, KEY2]).toContain(key);
     if (req.url().endsWith("/models")) {
       return route.fulfill({
         headers: cors,
@@ -48,11 +55,21 @@ export async function fakeGemini(page: Page) {
     const last = body.messages.at(-1)?.content;
     const hasImage = Array.isArray(last) && last.some((p) => p.type === "image_url");
     const user = text(last ?? "");
-    sent.push({ system, user, hasImage, model: body.model });
+    sent.push({ system, user, hasImage, model: body.model, key });
+    if (fail.has(key)) {
+      return route.fulfill({
+        status: 429,
+        headers: cors,
+        json: { error: { code: 429, message: "Resource has been exhausted (e.g. check quota)." } },
+      });
+    }
     let answer = "funcionando";
     if (system.includes("flashcards")) {
       answer =
         '```json\n[{"frente":"O que faz a mitocôndria?","verso":"A respiração celular."},{"lacuna":"O {{c1::ribossomo}} fabrica proteínas."}]\n```';
+    } else if (system.includes("professor que prepara provas")) {
+      answer =
+        '```json\n[{"tipo":"multipla","enunciado":"Onde ocorre a fotossíntese?","alternativas":["Cloroplasto","Núcleo","Ribossomo","Lisossomo"],"correta":0,"explicacao":"No cloroplasto."}]\n```';
     } else if (system.includes("professor paciente")) {
       answer = "A mitocôndria quebra a glicose e libera energia (ATP), como uma usina da célula.";
     } else if (system.includes("transcreve fotos")) {

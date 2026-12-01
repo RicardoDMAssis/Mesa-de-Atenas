@@ -1,6 +1,7 @@
 import {
   BookOpen,
   ChartColumn,
+  ClipboardCheck,
   House,
   Layers,
   type LucideIcon,
@@ -37,6 +38,14 @@ export const APP_SCREENS: Screen[] = [
     icon: Layers,
     group: "app",
     keywords: "baralhos cards flashcards",
+  },
+  {
+    id: "provas",
+    label: "Provas",
+    to: "/provas",
+    icon: ClipboardCheck,
+    group: "app",
+    keywords: "teste simulado exame questões prova",
   },
   {
     id: "busca",
