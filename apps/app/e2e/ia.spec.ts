@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { accept, configure, fakeGemini, KEY } from "./ajuda/ia";
+import { accept, configure, fakeGemini, KEY, KEY2 } from "./ajuda/ia";
 
 /*
  * IA com a chave do próprio usuário (Fase 5): configurar, gerar cards de uma nota, explicar a
@@ -125,4 +125,51 @@ test("IA: sem chave, as funções explicam como configurar", async ({ page }) =>
   await expect(
     page.getByTestId("mascot-chat").getByText(/conecte uma IA em Ajustes/),
   ).toBeVisible();
+});
+
+test("IA: com duas IAs, quando a primeira falha dá para passar para a próxima", async ({
+  page,
+}) => {
+  const fail = new Set<string>();
+  const sent = await fakeGemini(page, { fail });
+  await configure(page);
+
+  // Segunda IA do mesmo provedor, com outra chave.
+  await page.getByRole("button", { name: "Adicionar outra IA" }).click();
+  await expect(page.getByRole("region", { name: "IA 2" })).toBeVisible();
+  await page.getByLabel("Chave de API").fill(KEY2);
+  await page.getByRole("button", { name: "Conferir chave e modelos" }).click();
+  await expect(page.getByText(/Chave aceita/)).toBeVisible();
+  await expect(page.getByLabel("Quando uma IA falhar")).toHaveValue("ask");
+  const list = page.getByRole("list", { name: "Suas IAs" });
+  await expect(list.getByText("Pronta")).toHaveCount(2);
+
+  // A primeira chega no limite.
+  fail.add(KEY);
+  await page.goto("/notas");
+  await page.getByRole("button", { name: "Nova nota" }).click();
+  await page.getByLabel("Título da nota").fill("Citologia");
+  await page.getByLabel("Conteúdo da nota").click();
+  await page.getByLabel("Conteúdo da nota").pressSequentially("A mitocôndria faz a respiração.");
+  await expect(page.getByTestId("save-status")).toHaveText("Salvo");
+  await page.getByRole("button", { name: "Ações da nota" }).click();
+  await page.getByRole("menuitem", { name: "Gerar cards com IA" }).click();
+  await accept(page, "Gerar cards com IA");
+
+  const ask = page.getByRole("dialog", { name: "A IA não respondeu" });
+  await expect(ask).toContainText(/Limite do provedor/);
+  await expect(ask).toContainText("Gemini · gemini-3.5-flash");
+  await ask.getByRole("button", { name: "Tentar com a próxima" }).click();
+  await expect(page.getByRole("dialog", { name: "Criar 2 cards" })).toBeVisible();
+  expect(sent.slice(-2).map((s) => s.key)).toEqual([KEY, KEY2]);
+
+  // A que falhou fica de lado: o pedido seguinte vai direto para a segunda, sem perguntar.
+  await page
+    .getByRole("dialog", { name: "Criar 2 cards" })
+    .getByRole("button", { name: "Cancelar" })
+    .click();
+  await page.getByRole("button", { name: "Ações da nota" }).click();
+  await page.getByRole("menuitem", { name: "Gerar cards com IA" }).click();
+  await expect(page.getByRole("dialog", { name: "Criar 2 cards" })).toBeVisible();
+  expect(sent.at(-1)?.key).toBe(KEY2);
 });

@@ -1,6 +1,12 @@
 import { AiError, aiError, baseUrlOf, errorFor, headersFor, send, textOf } from "../ai/client";
+import { withFallback } from "../ai/fallback";
 import { providerById } from "../ai/providers";
-import { type AiSettings, aiReady, useAiSettings } from "../ai/settings";
+import {
+  type AiConnection,
+  type AiSettings,
+  activeConnections,
+  useAiSettings,
+} from "../ai/settings";
 
 /*
  * Fala → texto pela IA do usuário, para quando o navegador não reconhece fala sozinho (Firefox,
@@ -8,12 +14,15 @@ import { type AiSettings, aiReady, useAiSettings } from "../ai/settings";
  * Gemini e OpenRouter recebem o áudio na conversa e devolvem o que foi dito.
  */
 
-/** A IA configurada consegue transcrever áudio? */
+/** "Outro" (Ollama…) não tem como receber áudio. */
+const hearsAudio = (c: AiConnection) => c.provider !== "custom";
+
+/** Alguma IA da lista consegue transcrever áudio? */
 export function canTranscribe(settings: AiSettings = useAiSettings.getState()): boolean {
-  return aiReady(settings) && settings.provider !== "custom";
+  return activeConnections(settings).some(hearsAudio);
 }
 
-const TRANSCRIBE_MODEL: Partial<Record<AiSettings["provider"], string>> = {
+const TRANSCRIBE_MODEL: Partial<Record<AiConnection["provider"], string>> = {
   groq: "whisper-large-v3-turbo",
   openai: "gpt-4o-mini-transcribe",
 };
@@ -22,11 +31,16 @@ const PROMPT =
   "Transcreva exatamente o que é dito neste áudio, em português do Brasil. Responda só com a " +
   "transcrição, sem aspas nem comentários. Se não houver fala, responda com uma linha vazia.";
 
-export async function transcribe(
-  wav: Blob,
-  settings: AiSettings = useAiSettings.getState(),
-): Promise<string> {
-  if (!canTranscribe(settings)) throw aiError("not_configured");
+/** Transcreve com a primeira IA da lista que ouve áudio (e, se falhar, com as seguintes). */
+export function transcribe(wav: Blob): Promise<string> {
+  return withFallback(
+    (c) => transcribeWith(c, wav),
+    () => aiError("not_configured"),
+    { filter: hearsAudio },
+  );
+}
+
+async function transcribeWith(settings: AiConnection, wav: Blob): Promise<string> {
   const model = TRANSCRIBE_MODEL[settings.provider];
   if (model) {
     // Serviço de transcrição (multipart). Só é usado no navegador: no app, quem ouve é o Android.

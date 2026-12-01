@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildBody, errorFor, parseJson, textOf } from "./client";
 import { pickModel, providerById } from "./providers";
-import { AI_DEFAULTS, aiReady } from "./settings";
+import { AI_DEFAULTS, aiReady, migrateAiSettings, newConnection } from "./settings";
 
 describe("pickModel", () => {
   it("Gemini: o flash estável mais novo, sem lite, preview, tts ou embedding", () => {
@@ -35,7 +35,7 @@ describe("pickModel", () => {
 });
 
 describe("pedido e resposta", () => {
-  const settings = { ...AI_DEFAULTS, apiKey: "k", model: "texto", visionModel: "visao" };
+  const settings = newConnection("gemini", { apiKey: "k", model: "texto", visionModel: "visao" });
 
   it("usa o modelo de imagem quando há foto e manda a foto como image_url", () => {
     const body = buildBody(settings, {
@@ -79,9 +79,42 @@ describe("pedido e resposta", () => {
     expect(errorFor(404, "{}", false).code).toBe("model_not_found");
   });
 
-  it("pronta só com chave e modelo", () => {
+  it("pronta com ao menos uma IA ligada, com chave e modelo", () => {
+    const ready = { ...AI_DEFAULTS, connections: [newConnection(), settings] };
     expect(aiReady(AI_DEFAULTS)).toBe(false);
-    expect(aiReady(settings)).toBe(true);
-    expect(aiReady({ ...settings, source: "subscription" })).toBe(false);
+    expect(aiReady(ready)).toBe(true);
+    expect(aiReady({ ...ready, source: "subscription" })).toBe(false);
+    expect(
+      aiReady({ ...ready, connections: [{ ...settings, enabled: false }, newConnection()] }),
+    ).toBe(false);
+  });
+});
+
+describe("configuração antiga (uma IA só)", () => {
+  it("vira a primeira da lista, com chave, modelos e avisos aceitos", () => {
+    const migrated = migrateAiSettings(
+      {
+        source: "own",
+        provider: "groq",
+        baseUrl: "",
+        apiKey: "segredo",
+        model: "llama-3.3-70b",
+        visionModel: "llama-4-scout",
+        consents: { "gerar-cards": true },
+      },
+      0,
+    );
+    expect(migrated.fallback).toBe("ask");
+    expect(migrated.consents).toEqual({ "gerar-cards": true });
+    expect(migrated.connections).toHaveLength(1);
+    expect(migrated.connections[0]).toMatchObject({
+      provider: "groq",
+      apiKey: "segredo",
+      model: "llama-3.3-70b",
+      visionModel: "llama-4-scout",
+      enabled: true,
+    });
+    expect(aiReady(migrated)).toBe(true);
+    expect(migrateAiSettings(undefined, 0).connections).toHaveLength(1);
   });
 });

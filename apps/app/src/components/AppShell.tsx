@@ -1,7 +1,7 @@
 import { LayoutGrid, Search } from "lucide-react";
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
-import { AiConsentDialog } from "../features/ai/consent";
+import { AiConsentDialog, AiFallbackDialog } from "../features/ai/consent";
 import { AppBackground } from "../features/appearance/background";
 import { ChatHost } from "../features/chat/ChatPanel";
 import { FocusPill } from "../features/focus/FocusPill";
@@ -61,6 +61,7 @@ export function AppShell() {
       <CardProposalDialog />
       <PluginRequestDialog />
       <AiConsentDialog />
+      <AiFallbackDialog />
       <ChatHost />
       <Companion />
       <DailyReminder />

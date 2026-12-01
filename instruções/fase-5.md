@@ -71,13 +71,15 @@ Só muda **de onde** a IA vem.
 
 ### Fonte 1 — chave do próprio usuário (sem custo extra)
 
-| Tema          | Decisão                                                                                                                                                |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Provedores    | Google AI Studio (Gemini), Groq, OpenRouter, e qualquer serviço com API compatível com OpenAI (endereço personalizado), inclusive Ollama local         |
-| Como conectar | OpenRouter: botão "Entrar com OpenRouter" (OAuth com PKCE, devolve a chave). Demais: passo a passo com link de onde criar a chave e campo para colar   |
-| Onde fica     | Só no aparelho, nunca no servidor, no backup ou em plugins. Botão para testar e para apagar                                                            |
-| Avisos        | Limites da camada grátis de cada serviço; alguns usam o que é enviado para treinar modelos (ex.: Google AI Studio grátis). Aviso antes do primeiro uso |
-| Chamadas      | Direto do aparelho ao provedor. No Android pelo HTTP nativo do Capacitor (sem problema de CORS); na web, conferir CORS de cada provedor no passo 1     |
+| Tema          | Decisão                                                                                                                                                                                                                                                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provedores    | Google AI Studio (Gemini), Groq, OpenRouter, e qualquer serviço com API compatível com OpenAI (endereço personalizado), inclusive Ollama local                                                                                                                                                                       |
+| Como conectar | OpenRouter: botão "Entrar com OpenRouter" (OAuth com PKCE, devolve a chave). Demais: passo a passo com link de onde criar a chave e campo para colar                                                                                                                                                                 |
+| Onde fica     | Só no aparelho, nunca no servidor, no backup ou em plugins. Botão para testar e para apagar                                                                                                                                                                                                                          |
+| Avisos        | Limites da camada grátis de cada serviço; alguns usam o que é enviado para treinar modelos (ex.: Google AI Studio grátis). Aviso antes do primeiro uso                                                                                                                                                               |
+| Chamadas      | Direto do aparelho ao provedor. No Android pelo HTTP nativo do Capacitor (sem problema de CORS); na web, conferir CORS de cada provedor no passo 1                                                                                                                                                                   |
+| Várias IAs    | (2026-12-01) Lista ordenada de IAs, cada uma com provedor, chave e modelos; o mesmo provedor pode repetir (outra chave ou outro modelo). Cada IA pode ser ligada/desligada e reordenada                                                                                                                              |
+| Quando falha  | Limite, serviço fora, chave recusada, modelo que sumiu ou que não lê imagem: o app pergunta "Tentar com a próxima?" (padrão), passa sozinho ou não tenta outra, conforme os Ajustes. A que falhou fica de lado por 3 min. Resposta em fluxo só troca de IA se nada tiver aparecido ainda (`features/ai/fallback.ts`) |
 
 ### Fonte 2 — IA contratada (assinatura)
 

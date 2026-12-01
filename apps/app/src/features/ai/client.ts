@@ -1,6 +1,7 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { withFallback } from "./fallback";
 import { providerById } from "./providers";
-import { type AiSettings, useAiSettings } from "./settings";
+import { type AiConnection, useAiSettings } from "./settings";
 
 /*
  * Serviço interno de IA: uma função só (`aiChat`) para todas as funções do app e para os
@@ -20,6 +21,13 @@ export interface AiRequest {
   maxTokens?: number;
   temperature?: number;
   signal?: AbortSignal;
+}
+
+/** Resposta da IA: o texto, o modelo e qual IA da lista respondeu. */
+export interface AiResult {
+  text: string;
+  model: string;
+  connectionId: string;
 }
 
 export type AiErrorCode =
@@ -66,7 +74,7 @@ const hasImage = (messages: AiMessage[]) =>
   messages.some((m) => typeof m.content !== "string" && m.content.some((p) => p.type === "image"));
 
 /** Corpo do pedido no formato da OpenAI. */
-export function buildBody(settings: AiSettings, request: AiRequest) {
+export function buildBody(settings: AiConnection, request: AiRequest) {
   const provider = providerById(settings.provider);
   const vision = hasImage(request.messages);
   const model = (vision && settings.visionModel.trim()) || settings.model.trim();
@@ -89,7 +97,7 @@ export function buildBody(settings: AiSettings, request: AiRequest) {
   };
 }
 
-export function baseUrlOf(settings: AiSettings): string {
+export function baseUrlOf(settings: AiConnection): string {
   const base =
     settings.provider === "custom" ? settings.baseUrl : providerById(settings.provider).baseUrl;
   return base.trim().replace(/\/+$/, "");
@@ -171,7 +179,7 @@ export async function send(
   }
 }
 
-export function headersFor(settings: AiSettings, json: boolean): Record<string, string> {
+export function headersFor(settings: AiConnection, json: boolean): Record<string, string> {
   const headers: Record<string, string> = {};
   if (json) headers["Content-Type"] = "application/json";
   if (settings.apiKey.trim()) headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
@@ -182,18 +190,32 @@ export function headersFor(settings: AiSettings, json: boolean): Record<string, 
   return headers;
 }
 
-/** Conversa com a IA e devolve o texto da resposta. */
-export async function aiChat(
-  request: AiRequest,
-  settings: AiSettings = useAiSettings.getState(),
-): Promise<{ text: string; model: string }> {
-  if (settings.source === "subscription") throw aiError("subscription_unavailable");
+/** Sem IA pronta: na assinatura (ainda não lançada) ou sem nenhuma IA completa na lista. */
+const noneReady = () =>
+  useAiSettings.getState().source === "subscription"
+    ? aiError("subscription_unavailable")
+    : aiError("not_configured");
+
+function checkConnection(settings: AiConnection) {
   if (
     !settings.model.trim() ||
     (providerById(settings.provider).needsKey && !settings.apiKey.trim())
   ) {
     throw aiError("not_configured");
   }
+}
+
+/**
+ * Conversa com a IA e devolve o texto da resposta. Sem `connection`, usa a lista dos Ajustes:
+ * a primeira IA e, se ela falhar, as seguintes (ver `fallback.ts`).
+ */
+export function aiChat(request: AiRequest, connection?: AiConnection): Promise<AiResult> {
+  if (connection) return chatWith(connection, request);
+  return withFallback((c) => chatWith(c, request), noneReady, { signal: request.signal });
+}
+
+async function chatWith(settings: AiConnection, request: AiRequest): Promise<AiResult> {
+  checkConnection(settings);
   const body = buildBody(settings, request);
   const res = await send(
     "POST",
@@ -213,7 +235,7 @@ export async function aiChat(
   }
   const text = textOf(data);
   if (!text) throw aiError("provider", "resposta vazia");
-  return { text, model: body.model };
+  return { text, model: body.model, connectionId: settings.id };
 }
 
 /** Esconde o raciocínio (<think>…</think>), inclusive o que ainda não fechou. */
@@ -260,18 +282,30 @@ export function parseSse(buffer: string): { deltas: string[]; rest: string; done
  * Como `aiChat`, mas a resposta chega aos poucos (`onText` recebe o texto visível acumulado).
  * Se o serviço não aceitar fluxo (ou no Android com endereço sem CORS), cai na resposta inteira.
  */
-export async function aiStream(
+export function aiStream(
   request: AiRequest,
   onText: (text: string) => void,
-  settings: AiSettings = useAiSettings.getState(),
-): Promise<{ text: string; model: string }> {
-  if (settings.source === "subscription") throw aiError("subscription_unavailable");
-  if (
-    !settings.model.trim() ||
-    (providerById(settings.provider).needsKey && !settings.apiKey.trim())
-  ) {
-    throw aiError("not_configured");
-  }
+  connection?: AiConnection,
+): Promise<AiResult> {
+  if (connection) return streamWith(connection, request, onText);
+  // Só passa para outra IA se a resposta ainda não começou a aparecer.
+  let started = false;
+  const show = (text: string) => {
+    started = true;
+    onText(text);
+  };
+  return withFallback((c) => streamWith(c, request, show), noneReady, {
+    signal: request.signal,
+    canRetry: () => !started,
+  });
+}
+
+async function streamWith(
+  settings: AiConnection,
+  request: AiRequest,
+  onText: (text: string) => void,
+): Promise<AiResult> {
+  checkConnection(settings);
   const body = { ...buildBody(settings, request), stream: true };
   let res: Response;
   try {
@@ -285,7 +319,7 @@ export async function aiStream(
     if (request.signal?.aborted) throw aiError("aborted");
     // Sem fluxo (CORS, rede local no Android): tenta a resposta inteira pelo HTTP nativo.
     if (Capacitor.isNativePlatform()) {
-      const whole = await aiChat(request, settings);
+      const whole = await chatWith(settings, request);
       onText(whole.text);
       return whole;
     }
@@ -298,7 +332,7 @@ export async function aiStream(
     const text = textOf(JSON.parse(await res.text()));
     if (!text) throw aiError("provider", "resposta vazia");
     onText(text);
-    return { text, model: body.model };
+    return { text, model: body.model, connectionId: settings.id };
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -323,11 +357,11 @@ export async function aiStream(
   }
   const text = visibleAnswer(full).trim();
   if (!text) throw aiError("provider", "resposta vazia");
-  return { text, model: body.model };
+  return { text, model: body.model, connectionId: settings.id };
 }
 
 /** Modelos disponíveis para a chave (para escolher e para validar a chave). */
-export async function listModels(settings: AiSettings): Promise<string[]> {
+export async function listModels(settings: AiConnection): Promise<string[]> {
   const res = await send(
     "GET",
     `${baseUrlOf(settings)}/models`,
