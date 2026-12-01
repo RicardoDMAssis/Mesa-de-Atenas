@@ -121,6 +121,7 @@ export function buildHandlers(plugin: LoadedPluginInfo, deps: Deps): Record<stri
           ...images.map((dataUrl) => ({ type: "image" as const, dataUrl })),
         ];
         const { text } = await aiChat({
+          feature: `Plugin: ${plugin.manifest.name}`,
           messages: [
             ...(p.system ? [{ role: "system" as const, content: p.system }] : []),
             { role: "user", content: images.length ? content : p.prompt },

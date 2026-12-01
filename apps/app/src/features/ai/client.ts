@@ -1,7 +1,8 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { withFallback } from "./fallback";
 import { providerById } from "./providers";
-import { type AiConnection, useAiSettings } from "./settings";
+import { type AiConnection, connectionName, useAiSettings } from "./settings";
+import { type TokenUsage, usageOf, useAiUsage } from "./usage";
 
 /*
  * Serviço interno de IA: uma função só (`aiChat`) para todas as funções do app e para os
@@ -21,6 +22,8 @@ export interface AiRequest {
   maxTokens?: number;
   temperature?: number;
   signal?: AbortSignal;
+  /** Função que pediu (para o registro de uso): "Gerar cards", "Conversa", "plugin: Foto"… */
+  feature?: string;
 }
 
 /** Resposta da IA: o texto, o modelo e qual IA da lista respondeu. */
@@ -28,6 +31,8 @@ export interface AiResult {
   text: string;
   model: string;
   connectionId: string;
+  /** Tokens gastos, quando o provedor informa. */
+  usage: TokenUsage | null;
 }
 
 export type AiErrorCode =
@@ -210,8 +215,32 @@ function checkConnection(settings: AiConnection) {
  * a primeira IA e, se ela falhar, as seguintes (ver `fallback.ts`).
  */
 export function aiChat(request: AiRequest, connection?: AiConnection): Promise<AiResult> {
-  if (connection) return chatWith(connection, request);
-  return withFallback((c) => chatWith(c, request), noneReady, { signal: request.signal });
+  const run = (c: AiConnection) => tracked(c, request, () => chatWith(c, request));
+  if (connection) return run(connection);
+  return withFallback(run, noneReady, { signal: request.signal });
+}
+
+/** Anota no registro de uso o resultado de um pedido a uma IA (cancelado não conta). */
+export async function tracked(
+  connection: AiConnection,
+  request: Pick<AiRequest, "feature">,
+  run: () => Promise<AiResult>,
+): Promise<AiResult> {
+  const info = {
+    connectionId: connection.id,
+    label: connectionName(connection),
+    feature: request.feature ?? "Outros",
+  };
+  try {
+    const result = await run();
+    useAiUsage.getState().record(info, { usage: result.usage });
+    return result;
+  } catch (error) {
+    if (!(error instanceof AiError && error.code === "aborted")) {
+      useAiUsage.getState().record(info, { failed: true });
+    }
+    throw error;
+  }
 }
 
 async function chatWith(settings: AiConnection, request: AiRequest): Promise<AiResult> {
@@ -235,7 +264,7 @@ async function chatWith(settings: AiConnection, request: AiRequest): Promise<AiR
   }
   const text = textOf(data);
   if (!text) throw aiError("provider", "resposta vazia");
-  return { text, model: body.model, connectionId: settings.id };
+  return { text, model: body.model, connectionId: settings.id, usage: usageOf(data) };
 }
 
 /** Esconde o raciocínio (<think>…</think>), inclusive o que ainda não fechou. */
@@ -250,11 +279,18 @@ export function visibleAnswer(text: string): string {
  * Lê um fluxo SSE no formato da OpenAI ("data: {…}" por linha, "data: [DONE]" no fim) e devolve
  * os pedaços de texto. Recebe o texto acumulado até agora e o que ficou pela metade.
  */
-export function parseSse(buffer: string): { deltas: string[]; rest: string; done: boolean } {
+export function parseSse(buffer: string): {
+  deltas: string[];
+  rest: string;
+  done: boolean;
+  /** Tokens gastos (vem no último pedaço, quando pedido com `include_usage`). */
+  usage: TokenUsage | null;
+} {
   const lines = buffer.split("\n");
   const rest = lines.pop() ?? "";
   const deltas: string[] = [];
   let done = false;
+  let usage: TokenUsage | null = null;
   for (const raw of lines) {
     const line = raw.trim();
     if (!line.startsWith("data:")) continue;
@@ -269,13 +305,14 @@ export function parseSse(buffer: string): { deltas: string[]; rest: string; done
         error?: { message?: string };
       };
       if (data.error) throw aiError("provider", data.error.message);
+      usage = usageOf(data) ?? usage;
       const content = data.choices?.[0]?.delta?.content;
       if (typeof content === "string" && content) deltas.push(content);
     } catch (error) {
       if (error instanceof AiError) throw error;
     }
   }
-  return { deltas, rest, done };
+  return { deltas, rest, done, usage };
 }
 
 /**
@@ -287,14 +324,16 @@ export function aiStream(
   onText: (text: string) => void,
   connection?: AiConnection,
 ): Promise<AiResult> {
-  if (connection) return streamWith(connection, request, onText);
+  const run = (c: AiConnection, show: (text: string) => void) =>
+    tracked(c, request, () => streamWith(c, request, show));
+  if (connection) return run(connection, onText);
   // Só passa para outra IA se a resposta ainda não começou a aparecer.
   let started = false;
   const show = (text: string) => {
     started = true;
     onText(text);
   };
-  return withFallback((c) => streamWith(c, request, show), noneReady, {
+  return withFallback((c) => run(c, show), noneReady, {
     signal: request.signal,
     canRetry: () => !started,
   });
@@ -306,7 +345,12 @@ async function streamWith(
   onText: (text: string) => void,
 ): Promise<AiResult> {
   checkConnection(settings);
-  const body = { ...buildBody(settings, request), stream: true };
+  const body = {
+    ...buildBody(settings, request),
+    stream: true,
+    // Pede os tokens gastos no fim do fluxo. "Outro" (Ollama…) pode não conhecer a opção.
+    ...(settings.provider === "custom" ? {} : { stream_options: { include_usage: true } }),
+  };
   let res: Response;
   try {
     res = await fetch(`${baseUrlOf(settings)}/chat/completions`, {
@@ -329,15 +373,17 @@ async function streamWith(
   const type = res.headers.get("content-type") ?? "";
   if (!res.body || !type.includes("event-stream")) {
     // O serviço respondeu de uma vez (ignorou "stream").
-    const text = textOf(JSON.parse(await res.text()));
+    const data = JSON.parse(await res.text());
+    const text = textOf(data);
     if (!text) throw aiError("provider", "resposta vazia");
     onText(text);
-    return { text, model: body.model, connectionId: settings.id };
+    return { text, model: body.model, connectionId: settings.id, usage: usageOf(data) };
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let full = "";
+  let usage: TokenUsage | null = null;
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -345,10 +391,12 @@ async function streamWith(
       buffer += decoder.decode(value, { stream: true });
       const parsed = parseSse(buffer);
       buffer = parsed.rest;
+      usage = parsed.usage ?? usage;
       if (parsed.deltas.length) {
         full += parsed.deltas.join("");
         onText(visibleAnswer(full));
       }
+      // O último pedaço (com os tokens) pode vir depois do texto; "[DONE]" fecha.
       if (parsed.done) break;
     }
   } catch (error) {
@@ -357,7 +405,7 @@ async function streamWith(
   }
   const text = visibleAnswer(full).trim();
   if (!text) throw aiError("provider", "resposta vazia");
-  return { text, model: body.model, connectionId: settings.id };
+  return { text, model: body.model, connectionId: settings.id, usage };
 }
 
 /** Modelos disponíveis para a chave (para escolher e para validar a chave). */

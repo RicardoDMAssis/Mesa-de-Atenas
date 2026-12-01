@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Card } from "../../components/Card";
 import { Button, Field, IconButton, Input, Select } from "../../components/ui";
+import { AiUsage } from "./AiUsage";
 import { aiChat, listModels } from "./client";
 import { clearResting } from "./fallback";
 import { loginWithOpenRouter } from "./openrouter";
@@ -122,6 +123,8 @@ export function AiSettings() {
             }
           />
         )}
+
+        <AiUsage />
       </div>
     </Card>
   );
@@ -247,6 +250,7 @@ function ConnectionEditor({
       const { text, model } = await aiChat(
         {
           messages: [{ role: "user", content: "Responda só com a palavra: funcionando" }],
+          feature: "Teste",
           maxTokens: 400,
         },
         current(),

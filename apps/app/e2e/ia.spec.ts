@@ -173,3 +173,58 @@ test("IA: com duas IAs, quando a primeira falha dá para passar para a próxima"
   await expect(page.getByRole("dialog", { name: "Criar 2 cards" })).toBeVisible();
   expect(sent.at(-1)?.key).toBe(KEY2);
 });
+
+test("IA: o mascote altera a nota aberta mandando só as mudanças, e o uso aparece nos Ajustes", async ({
+  page,
+}) => {
+  const sent = await fakeGemini(page);
+  await configure(page);
+
+  await page.goto("/notas");
+  await page.getByRole("button", { name: "Nova nota" }).click();
+  await page.getByLabel("Título da nota").fill("Citologia");
+  await page.getByLabel("Conteúdo da nota").click();
+  await page.getByLabel("Conteúdo da nota").pressSequentially("A mitocôndria faz a fotossíntese.");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Conteúdo da nota").pressSequentially("O núcleo guarda o DNA.");
+  await expect(page.getByTestId("save-status")).toHaveText("Salvo");
+  await page.getByRole("button", { name: "Ações da nota" }).click();
+  await page.getByRole("menuitem", { name: "Perguntar à IA sobre esta nota" }).click();
+  const chat = page.getByTestId("mascot-chat");
+
+  // Mudança pontual: a IA manda só o trecho trocado; o app monta a nota inteira.
+  await chat.getByRole("textbox").fill("corrija o erro da nota");
+  await chat.getByRole("button", { name: "Enviar" }).click();
+  await accept(page, "Conversar com Estudarella");
+  await expect(chat.getByText("Corrigi o erro.")).toBeVisible();
+  await expect(chat.getByText("<alteracoes", { exact: false })).toHaveCount(0);
+  expect(sent.at(-1)?.system).toContain("<alteracoes");
+  await chat.getByRole("button", { name: "Aplicar na nota" }).click();
+  const editor = page.getByLabel("Conteúdo da nota");
+  await expect(editor).toContainText("A mitocôndria faz a respiração celular.");
+  await expect(editor).toContainText("O núcleo guarda o DNA.");
+
+  // Trecho que não existe na nota: o app pede a nota inteira de novo, sem o usuário ver o erro.
+  const before = sent.length;
+  await chat.getByRole("textbox").fill("acrescente uma linha");
+  await chat.getByRole("button", { name: "Enviar" }).click();
+  await expect(chat.getByText("Acrescentei.")).toBeVisible();
+  await expect(chat.getByTestId("note-proposal").last()).toContainText("O núcleo guarda o DNA.");
+  expect(sent.length - before).toBe(2);
+  expect(sent.at(-1)?.user).toContain("O app não achou");
+  // A conversa seguinte leva só um lembrete da nota entregue, não o texto dela.
+  await chat.getByRole("textbox").fill("obrigado");
+  await chat.getByRole("button", { name: "Enviar" }).click();
+  await expect(chat.getByTestId("chat-answer")).toHaveCount(3);
+
+  // Ajustes: uso por IA e por função, com os tokens informados pelo provedor.
+  await page.goto("/ajustes");
+  const usage = page.getByRole("region", { name: "Uso da IA" });
+  await expect(usage.getByTestId("ai-usage-total")).toContainText(
+    // 1 teste da chave + 3 mensagens + 1 releitura da nota inteira.
+    /^5 pedidos · [\d,.]+\s?(mil)? ?tokens/,
+  );
+  await usage.getByLabel("Agrupar").selectOption("feature");
+  await expect(usage.getByRole("table")).toContainText("Conversa");
+  await expect(usage.getByRole("table")).toContainText("Teste");
+});

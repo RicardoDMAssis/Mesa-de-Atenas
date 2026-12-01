@@ -57,7 +57,7 @@ describe("resposta aos poucos", () => {
     const a = parseSse('data: {"choices":[{"delta":{"content":"Ol"}}]}\n\ndata: {"choices":[{"de');
     expect(a.deltas).toEqual(["Ol"]);
     const b = parseSse(`${a.rest}lta":{"content":"á!"}}]}\n\ndata: [DONE]\n`);
-    expect(b).toEqual({ deltas: ["á!"], rest: "", done: true });
+    expect(b).toEqual({ deltas: ["á!"], rest: "", done: true, usage: null });
   });
 
   it("esconde o raciocínio, inclusive o que ainda não terminou", () => {

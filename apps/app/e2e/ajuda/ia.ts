@@ -74,25 +74,45 @@ export async function fakeGemini(page: Page, { fail = new Set<string>() } = {}) 
       answer = "A mitocôndria quebra a glicose e libera energia (ATP), como uma usina da célula.";
     } else if (system.includes("transcreve fotos")) {
       answer = "## Anotações de aula\n\nA fotossíntese acontece nos cloroplastos.\n\n- luz\n- água";
+    } else if (system.includes("mascote do Estudarella") && /O app não achou/.test(user)) {
+      // Alteração que não bateu: o app pede a nota inteira.
+      answer =
+        '<nota alvo="atual" titulo="Citologia">A mitocôndria faz a respiração celular.\n\nO núcleo guarda o DNA.</nota>';
+    } else if (system.includes("mascote do Estudarella") && /^corrija/i.test(user)) {
+      answer =
+        'Corrigi o erro.\n<alteracoes titulo="Citologia">\n<trocar>\nA mitocôndria faz a fotossíntese.\n</trocar>\n<por>\nA mitocôndria faz a respiração celular.\n</por>\n</alteracoes>';
+    } else if (system.includes("mascote do Estudarella") && /^acrescente/i.test(user)) {
+      answer =
+        'Acrescentei.\n<alteracoes titulo="Citologia"><trocar>Linha que não existe.</trocar><por>x</por></alteracoes>';
     } else if (system.includes("mascote do Estudarella")) {
       answer = /nota/i.test(user)
         ? 'Claro! Preparei a nota.\n<nota titulo="Mitose">## Fases\n- prófase\n- metáfase\n- anáfase\n- telófase</nota>'
         : "Mitose gera duas células iguais; meiose gera quatro com metade dos cromossomos.";
     }
+    // Tokens "gastos": entrada = tamanho do pedido, saída = tamanho da resposta (aproximado).
+    const usage = {
+      prompt_tokens: Math.ceil((system.length + user.length) / 4),
+      completion_tokens: Math.ceil(answer.length / 4),
+      prompt_tokens_details: { cached_tokens: 0 },
+    };
     if ((body as { stream?: boolean }).stream) {
       // Resposta aos poucos (SSE), em pedaços de 12 caracteres.
       const chunks = answer.match(/[\s\S]{1,12}/g) ?? [];
       const sse = chunks
         .map((c) => `data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}\n\n`)
         .join("");
+      const tail = (body as { stream_options?: { include_usage?: boolean } }).stream_options
+        ?.include_usage
+        ? `data: ${JSON.stringify({ choices: [], usage })}\n\n`
+        : "";
       return route.fulfill({
         headers: { ...cors, "content-type": "text/event-stream" },
-        body: `${sse}data: [DONE]\n\n`,
+        body: `${sse}${tail}data: [DONE]\n\n`,
       });
     }
     return route.fulfill({
       headers: cors,
-      json: { choices: [{ message: { role: "assistant", content: answer } }] },
+      json: { choices: [{ message: { role: "assistant", content: answer } }], usage },
     });
   });
   return sent;

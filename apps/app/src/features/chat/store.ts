@@ -12,7 +12,7 @@ import { persist } from "zustand/middleware";
 import { useActiveNote } from "../../plugin-host/stores";
 import { AiError } from "../ai/client";
 import { ensureAiConsent } from "../ai/consent";
-import { mascotReply, type splitNote } from "../ai/tasks";
+import { mascotReply, noteReminder, type splitNote } from "../ai/tasks";
 import { docToAiText } from "../notes/aiText";
 import { speak, stopSpeaking } from "../voice/voice";
 
@@ -89,7 +89,7 @@ export const useChat = create<ChatState>((set, get) => {
     if (!db) return null;
     const history = (await listChatMessages(db, sessionId)).map((m) => ({
       role: m.role,
-      text: m.text,
+      text: m.note ? `${m.text}\n\n${noteReminder(m.note)}` : m.text,
     }));
     const { note, editor } = useActiveNote.getState();
     const withNote = get().includeNote && note && editor;

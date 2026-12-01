@@ -63,6 +63,7 @@ export async function generateCards(
   signal?: AbortSignal,
 ): Promise<BatchCardItem[]> {
   const { text: answer } = await aiChat({
+    feature: "Gerar cards",
     messages: [
       { role: "system", content: CARDS_SYSTEM },
       {
@@ -87,6 +88,7 @@ const EXPLAIN_SYSTEM = `Você é um professor paciente. Explique, em português 
 
 export async function explainCard(front: string, back: string, signal?: AbortSignal) {
   const { text } = await aiChat({
+    feature: "Explicar resposta",
     messages: [
       { role: "system", content: EXPLAIN_SYSTEM },
       { role: "user", content: `Frente: ${clip(front, 4000)}\nResposta: ${clip(back, 4000)}` },
@@ -119,12 +121,18 @@ export function mascotSystem(name: string, context: StudyContext): string {
     "Tire dúvidas gerais e sobre a matéria do estudante. Explique como um bom professor: ideia central, exemplo, e confira se fez sentido. Não invente fatos; se não souber, diga.",
     'Se o estudante pedir para você CRIAR ou ESCREVER uma nota (resumo, fichamento, lista), responda com uma frase curta e, depois, a nota entre as marcas <nota titulo="Título da nota"> e </nota>. Dentro da nota use texto simples: "## " para títulos, "- " para listas e linha em branco entre parágrafos. Só crie nota quando pedirem.',
     "Formato: markdown simples quando ajudar (listas, **negrito**, títulos curtos com ##, tabelas pequenas). Nada de HTML.",
+    `Trechos entre "${APP_NOTE_MARK}" e "]" no histórico foram escritos pelo app, não por você: nunca os escreva.`,
   ];
   if (context.subject) parts.push(`Matéria do estudante agora: ${context.subject}.`);
   if (context.note) {
     parts.push(
       `O estudante incluiu a nota aberta. Título: ${context.note.title || "Sem título"}.\nTexto da nota:\n${clip(context.note.text, NOTE_LIMIT)}`,
-      'Se o estudante pedir para MUDAR, CORRIGIR, COMPLETAR, REESCREVER, RESUMIR ou ORGANIZAR a nota aberta, responda com uma frase curta dizendo o que mudou e, depois, a nota INTEIRA já alterada entre <nota alvo="atual" titulo="Título"> e </nota> (ele confere antes de aplicar). Mantenha o que não foi pedido para mudar, com as mesmas marcas (## títulos, - listas, 1. listas numeradas, > citação, **negrito**, *itálico*). Os marcadores ⟦1⟧, ⟦2⟧… são imagens, embeds e links da nota: copie-os exatamente onde devem ficar e só tire um se pedirem. Se pedirem uma nota NOVA, use <nota titulo="…"> sem alvo.',
+      [
+        "Se o estudante pedir para mudar a nota aberta, ela é alterada assim (ele confere antes de aplicar):",
+        `- Mudança pontual (CORRIGIR um erro, COMPLETAR ou TROCAR um trecho, ACRESCENTAR um item): NÃO reescreva a nota. Responda com uma frase curta e, depois, só as alterações entre <alteracoes titulo="Título"> e </alteracoes>, cada uma como <trocar>trecho atual</trocar><por>trecho novo</por>. O trecho de <trocar> é copiado da nota exatamente como está, em linhas inteiras, e precisa aparecer nela uma vez só. Para acrescentar, troque a linha vizinha por ela mesma mais o texto novo; para apagar, deixe <por></por> vazio.`,
+        '- Mudança na maior parte da nota (REESCREVER, RESUMIR, ORGANIZAR, traduzir): responda com uma frase curta e, depois, a nota INTEIRA já alterada entre <nota alvo="atual" titulo="Título"> e </nota>.',
+        'Nos dois casos, mantenha o que não foi pedido para mudar, com as mesmas marcas (## títulos, - listas, 1. listas numeradas, > citação, **negrito**, *itálico*). Os marcadores ⟦1⟧, ⟦2⟧… são imagens, embeds e links da nota: mantenha-os onde devem ficar e só tire um se pedirem. Se pedirem uma nota NOVA, use <nota titulo="…"> sem alvo.',
+      ].join("\n"),
     );
   } else if (context.noteOpen) {
     parts.push(
@@ -134,19 +142,88 @@ export function mascotSystem(name: string, context: StudyContext): string {
   return parts.join("\n\n");
 }
 
+// ---------- alterações pontuais na nota aberta ----------
+
+const EDITS_RE = /<alteracoes((?:\s+\w+="[^"]*")*)\s*>([\s\S]*?)(?:<\/alteracoes>|$)/i;
+
+const attrsOf = (raw: string | undefined) =>
+  Object.fromEntries(
+    [...(raw ?? "").matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1]?.toLowerCase(), m[2]]),
+  );
+
+export interface NoteEdits {
+  title: string;
+  pairs: { from: string; to: string }[];
+}
+
+/** Separa as alterações (`<alteracoes>`) do resto da resposta. */
+export function parseEdits(answer: string): { text: string; edits: NoteEdits | null } {
+  const match = answer.match(EDITS_RE);
+  if (!match) return { text: answer.replace(/<alter[^>]*$/i, "").trim(), edits: null };
+  // Tira só uma quebra de linha das pontas (a que vem logo depois/antes da marca).
+  const edge = (t: string) => t.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
+  const pairs = [
+    ...(match[2] ?? "").matchAll(/<trocar>([\s\S]*?)<\/trocar>\s*<por>([\s\S]*?)<\/por>/gi),
+  ].map((m) => ({ from: edge(m[1] ?? ""), to: edge(m[2] ?? "") }));
+  return {
+    text: answer.replace(match[0], "").trim(),
+    edits: { title: (attrsOf(match[1]).titulo ?? "").trim(), pairs },
+  };
+}
+
+/** Troca `from` por `to` se `from` aparecer uma vez só; senão, `null`. */
+function replaceOnce(text: string, from: string, to: string): string | null {
+  if (!from.trim()) return null;
+  const at = text.indexOf(from);
+  if (at >= 0) {
+    if (text.indexOf(from, at + 1) >= 0) return null;
+    return text.slice(0, at) + to + text.slice(at + from.length);
+  }
+  // A IA às vezes muda espaços: compara linhas inteiras, sem espaços sobrando.
+  const norm = (line: string) => line.trim().replace(/\s+/g, " ");
+  const lines = text.split("\n");
+  const want = from.trim().split("\n").map(norm);
+  const hits: number[] = [];
+  for (let i = 0; i + want.length <= lines.length; i++) {
+    if (want.every((w, j) => norm(lines[i + j] ?? "") === w)) hits.push(i);
+  }
+  if (hits.length !== 1) return null;
+  const i = hits[0] as number;
+  return [
+    ...lines.slice(0, i),
+    ...(to ? to.split("\n") : []),
+    ...lines.slice(i + want.length),
+  ].join("\n");
+}
+
+/**
+ * Aplica as alterações ao texto da nota, em ordem. Devolve `null` se algum trecho não for
+ * achado (ou aparecer mais de uma vez): aí a nota inteira é pedida de novo.
+ */
+export function applyEdits(original: string, pairs: NoteEdits["pairs"]): string | null {
+  if (pairs.length === 0) return null;
+  let text = original;
+  for (const { from, to } of pairs) {
+    const next = replaceOnce(text, from, to);
+    if (next === null) return null;
+    text = next;
+  }
+  return text.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /** Separa a nota pedida (se houver) do resto da resposta. */
-export function splitNote(answer: string): {
+export function splitNote(raw: string): {
   text: string;
   note: { title: string; text: string; edit?: boolean } | null;
 } {
+  // Alterações pontuais não aparecem na conversa (viram a nota alterada em `mascotReply`).
+  const answer = parseEdits(raw).text;
   const match = answer.match(/<nota((?:\s+\w+="[^"]*")*)\s*>([\s\S]*?)(?:<\/nota>|$)/i);
   if (!match) {
     // A marca ainda chegando (resposta em andamento): não mostra o pedaço "<nota alvo=…".
     return { text: answer.replace(/<nota[^>]*$/i, "").trim(), note: null };
   }
-  const attrs = Object.fromEntries(
-    [...(match[1] ?? "").matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1]?.toLowerCase(), m[2]]),
-  );
+  const attrs = attrsOf(match[1]);
   const edit = attrs.alvo === "atual";
   const body = (match[2] ?? "").trim();
   const rest = answer.replace(match[0], "").trim();
@@ -162,6 +239,17 @@ export function splitNote(answer: string): {
   };
 }
 
+const APP_NOTE_MARK = "[Registro do app:";
+
+/**
+ * No histórico, a nota que o mascote entregou vira um lembrete curto: o texto dela não volta a
+ * ser enviado (economiza tokens), mas a IA sabe que entregou e qual era.
+ */
+export function noteReminder(note: { title: string; noteId?: string }): string {
+  const what = note.noteId ? "a versão alterada da nota aberta" : "uma nota nova";
+  return `${APP_NOTE_MARK} nesta resposta você entregou ${what}, "${note.title || "Sem título"}"; o texto dela não está aqui.]`;
+}
+
 /** Histórico enviado: as últimas trocas (o suficiente para manter o assunto). */
 const HISTORY = 12;
 
@@ -175,11 +263,49 @@ export async function mascotReply(
     { role: "system", content: mascotSystem(name, context) },
     ...history.slice(-HISTORY).map((t) => ({ role: t.role, content: clip(t.text, 8000) })),
   ];
-  const request = { messages, maxTokens: 3000, temperature: 0.5, signal: options.signal };
+  const request = {
+    messages,
+    maxTokens: 3000,
+    temperature: 0.5,
+    signal: options.signal,
+    feature: "Conversa",
+  };
   const { text } = options.onText
     ? await aiStream(request, (partial) => options.onText?.(splitNote(partial)))
     : await aiChat(request);
-  return splitNote(text);
+  const { text: said, edits } = parseEdits(text);
+  if (!edits || !context.note) return splitNote(text);
+
+  const reply = said || "Preparei as alterações. Confira antes de aplicar.";
+  const applied = applyEdits(context.note.text, edits.pairs);
+  if (applied !== null) {
+    return {
+      text: reply,
+      note: { title: edits.title || context.note.title, text: applied, edit: true },
+    };
+  }
+  // Algum trecho não bateu com a nota: pede a nota inteira (só neste caso, que é o mais caro).
+  const again = await aiChat({
+    ...request,
+    maxTokens: 8000,
+    messages: [
+      ...messages,
+      { role: "assistant", content: text },
+      {
+        role: "user",
+        content:
+          'O app não achou na nota um dos trechos de <trocar>. Responda só com a nota INTEIRA já alterada, entre <nota alvo="atual" titulo="Título"> e </nota>.',
+      },
+    ],
+  });
+  const full = splitNote(again.text).note;
+  if (!full) {
+    return {
+      text: `${reply}\n\n*(Não consegui preparar a alteração. Peça de novo, por favor.)*`,
+      note: null,
+    };
+  }
+  return { text: reply, note: { ...full, title: full.title || context.note.title, edit: true } };
 }
 
 // ---------- provas ----------
@@ -216,9 +342,14 @@ const MODE: Record<QuestionMode, string> = {
   mixed: "metade de múltipla escolha e metade dissertativas",
 };
 
-export function examSystem(req: ExamRequest, count: number): string {
+/**
+ * Instruções da prova. Não dependem da parte que está sendo pedida (a quantidade vai no fim da
+ * mensagem): assim o começo do pedido é igual em todas as partes e o provedor reaproveita do
+ * cache (mais barato e mais rápido).
+ */
+export function examSystem(req: ExamRequest): string {
   return `Você é um professor que prepara provas em português do Brasil.
-Crie ${count} questões ${MODE[req.mode]}, de dificuldade ${DIFFICULTY[req.difficulty]}.
+As questões são ${MODE[req.mode]}, de dificuldade ${DIFFICULTY[req.difficulty]}; a quantidade vem no fim do pedido.
 Regras:
 - ${req.sources.length ? "Use só o que está no material; não invente fatos." : "Use conhecimento correto e consolidado sobre o tema."}
 - Cada questão cobra uma ideia importante; não repita assunto entre questões.
@@ -345,6 +476,30 @@ const examMaterial = (req: ExamRequest) => {
 };
 
 /**
+ * Mensagens de uma parte da prova. O que se repete entre as partes vem primeiro e igual
+ * (instruções, material, tema); o que muda (quantidade, questões já feitas) fica no fim.
+ */
+export function examMessages(
+  req: ExamRequest,
+  material: string,
+  count: number,
+  existing: string[],
+): AiMessage[] {
+  const parts = [
+    material ? `Material:\n${material}` : "",
+    req.theme?.trim() ? `${material ? "Foco" : "Tema"}: ${req.theme.trim()}` : "",
+    `Pedido: crie ${count} ${count === 1 ? "questão" : "questões"}.`,
+    existing.length
+      ? `Já existem estas questões; não repita os assuntos:\n${existing.map((p) => `- ${p.slice(0, 160)}`).join("\n")}`
+      : "",
+  ];
+  return [
+    { role: "system", content: examSystem(req) },
+    { role: "user", content: parts.filter(Boolean).join("\n\n") },
+  ];
+}
+
+/**
  * Gera as questões de uma prova. Pedidos grandes vão em partes de `EXAM_CHUNK`, avisando quais
  * enunciados já saíram para a IA não repetir. `onProgress` recebe quantas já existem.
  */
@@ -363,18 +518,9 @@ export async function generateExam(
   while (questions.length < total && failures < 2) {
     const count = Math.min(EXAM_CHUNK, total - questions.length);
     const existing = [...(req.avoid ?? []).slice(0, 60), ...questions.map((q) => q.prompt)];
-    const already = existing.length
-      ? `\n\nJá existem estas questões; não repita os assuntos:\n${existing.map((p) => `- ${p.slice(0, 160)}`).join("\n")}`
-      : "";
-    const theme = req.theme?.trim() ? `Tema: ${req.theme.trim()}\n\n` : "";
     const { text } = await aiChat({
-      messages: [
-        { role: "system", content: examSystem(req, count) },
-        {
-          role: "user",
-          content: `${theme}${material ? `Material:\n${material}` : ""}${already}`.trim(),
-        },
-      ],
+      feature: "Gerar prova",
+      messages: examMessages(req, material, count, existing),
       maxTokens: 8000,
       temperature: 0.4,
       signal: options.signal,
@@ -423,6 +569,7 @@ export async function gradeEssay(
   signal?: AbortSignal,
 ): Promise<EssayGrade> {
   const { text } = await aiChat({
+    feature: "Corrigir dissertativa",
     messages: [
       { role: "system", content: GRADE_SYSTEM },
       {

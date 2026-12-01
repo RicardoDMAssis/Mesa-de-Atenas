@@ -1,4 +1,13 @@
-import { AiError, aiError, baseUrlOf, errorFor, headersFor, send, textOf } from "../ai/client";
+import {
+  AiError,
+  aiError,
+  baseUrlOf,
+  errorFor,
+  headersFor,
+  send,
+  textOf,
+  tracked,
+} from "../ai/client";
 import { withFallback } from "../ai/fallback";
 import { providerById } from "../ai/providers";
 import {
@@ -7,6 +16,7 @@ import {
   activeConnections,
   useAiSettings,
 } from "../ai/settings";
+import { type TokenUsage, usageOf } from "../ai/usage";
 
 /*
  * Fala → texto pela IA do usuário, para quando o navegador não reconhece fala sozinho (Firefox,
@@ -34,13 +44,23 @@ const PROMPT =
 /** Transcreve com a primeira IA da lista que ouve áudio (e, se falhar, com as seguintes). */
 export function transcribe(wav: Blob): Promise<string> {
   return withFallback(
-    (c) => transcribeWith(c, wav),
+    async (c) => {
+      const { text } = await tracked(c, { feature: "Transcrever voz" }, async () => ({
+        ...(await transcribeWith(c, wav)),
+        model: c.model,
+        connectionId: c.id,
+      }));
+      return text;
+    },
     () => aiError("not_configured"),
     { filter: hearsAudio },
   );
 }
 
-async function transcribeWith(settings: AiConnection, wav: Blob): Promise<string> {
+async function transcribeWith(
+  settings: AiConnection,
+  wav: Blob,
+): Promise<{ text: string; usage: TokenUsage | null }> {
   const model = TRANSCRIBE_MODEL[settings.provider];
   if (model) {
     // Serviço de transcrição (multipart). Só é usado no navegador: no app, quem ouve é o Android.
@@ -62,7 +82,9 @@ async function transcribeWith(settings: AiConnection, wav: Blob): Promise<string
     const body = await res.text();
     if (!res.ok) throw errorFor(res.status, body, false);
     try {
-      return String((JSON.parse(body) as { text?: unknown }).text ?? "").trim();
+      const data = JSON.parse(body) as { text?: unknown };
+      // O serviço de transcrição cobra por tempo de áudio, não por tokens.
+      return { text: String(data.text ?? "").trim(), usage: usageOf(data) };
     } catch {
       throw aiError("provider", "resposta inválida");
     }
@@ -91,7 +113,8 @@ async function transcribeWith(settings: AiConnection, wav: Blob): Promise<string
   );
   if (res.status < 200 || res.status >= 300) throw errorFor(res.status, res.text, false);
   try {
-    return textOf(JSON.parse(res.text));
+    const data = JSON.parse(res.text);
+    return { text: textOf(data), usage: usageOf(data) };
   } catch (e) {
     if (e instanceof AiError) throw e;
     throw aiError("provider", "resposta inválida");
